@@ -3,7 +3,7 @@
 A run lasts from starting `serve` to stopping it. It can hold many user
 commands; meta.json lists each with the sim time at which the agent began on it.
 
-    rollouts/2026-11-18_15-04-05_table/
+    rollouts/2026-11-18_15-04-05_primary/
         meta.json    commands, scene, fixed reference points
         state.log    every 0.1 s: plan and real angles of every joint, pelvis and touch
         motion.log   every version of the motion file the agent saved, and what became of it

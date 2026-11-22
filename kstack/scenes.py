@@ -1,14 +1,14 @@
 """Scenes: the world around the robot, loaded from a MuJoCo XML file.
 
-kstack ships no scenes of its own. Without one, the robot stands on an empty
+kstack ships one scene, scenes/primary.xml. Without one, the robot stands on an empty
 floor. A scene file is plain MJCF, in world coordinates (metres, x forward,
 y left, z up; the pelvis is at (0, 0, 1.04) and the floor at z = 0):
 
-    <mujoco model="table">
+    <mujoco model="primary">
       <worldbody>
-        <geom name="table" type="box" size="0.30 0.50 0.02" pos="0.50 0 0.88"/>
-        <site name="target" pos="0.38 0.10 0.90"/>
-        <body name="block" pos="0.38 -0.10 0.93">
+        <geom name="table" type="box" size="0.25 0.30 0.02" pos="0.50 -0.60 0.88"/>
+        <site name="target" pos="0.40 -0.38 0.90"/>
+        <body name="cube" pos="0.40 -0.54 0.93">
           <freejoint/>
           <geom type="box" size="0.03 0.03 0.03" mass="0.1"/>
         </body>

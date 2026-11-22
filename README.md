@@ -66,7 +66,7 @@ Other commands:
 
 In the viewer, double-click an object to select it, then hold Ctrl and drag with the right mouse button to pull it.
 
-**Scenes** are plain MuJoCo XML files in world coordinates, passed with `--scene`; `scenes/table.xml` has a table, a red block and a green target. Without one the robot stands on an empty floor. Every free body in the scene becomes a tracked object, never shown to the agent.
+**Scenes** are plain MuJoCo XML files in world coordinates, passed with `--scene`; `scenes/primary.xml` is the one world all the tests run in: a room-sized space with the robot in the middle and a station in each direction, so most tasks start with a walk. Ahead, a table with a red cube, a green target square, a yellow can and a blue bowl, and a bin beside it; to the right, a platform to step onto and a shelf with a box and a book; to the left, a football and a goal; behind, a stool to sit on and a coffee table with three blocks to stack. Without one the robot stands on an empty floor. Every free body in the scene becomes a tracked object, never shown to the agent.
 
 **Rollouts** are off unless you pass `--rollouts DIR`. Then each run is recorded as it happens: commands, every plan and real reading, every saved version of the motion file, the camera frames, and the true object poses. That is about 6 MB per 100 s, mostly frames.
 

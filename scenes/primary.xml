@@ -1,0 +1,164 @@
+<!-- The primary world: a room-sized space, about 6.5 x 6.5 m, with the robot in
+     the middle and a station in each direction, so most tasks start with a walk.
+     Everything is in world coordinates, metres: x forward, y left, z up. The
+     robot's pelvis starts at (0, 0, 1.04), facing +x, its feet on a painted
+     home circle at the origin.
+
+        ahead  (+x, 2 m)      table: red cube, green target, yellow can, blue bowl;
+                              a bin on the floor at its right
+        right  (-y, 2.2 m)    a low platform to step onto; a shelf with a box and a book
+        left   (+y, 1.6 m)    a football, and a goal 3.2 m out
+        behind (-x, 1.8 m)    a stool to sit on (back right); a coffee table with
+                              three blocks to stack (back left)
+
+     Free bodies are logged objects; sites in the worldbody are reference points. -->
+<mujoco model="primary">
+  <default>
+    <default class="wood">
+      <geom type="box" rgba="0.72 0.56 0.40 1"/>
+    </default>
+    <default class="white">
+      <geom rgba="0.95 0.95 0.95 1"/>
+    </default>
+    <default class="paint">
+      <geom contype="0" conaffinity="0"/>
+    </default>
+  </default>
+
+  <worldbody>
+    <light pos="0 0 4" dir="0 0 -1" diffuse="0.35 0.35 0.35" castshadow="false"/>
+
+    <!-- Home: a 80 cm circle of paint under the robot's feet. -->
+    <geom name="home" class="paint" type="cylinder" size="0.40 0.0005" pos="0 0 0.0005" rgba="0.55 0.55 0.62 1"/>
+    <site name="home" pos="0 0 0"/>
+
+    <!-- AHEAD: the table, 50 x 80 cm, surface at z = 0.90, spanning x 1.75 to
+         2.25 and y -0.40 to 0.40. -->
+    <geom name="table" class="wood" size="0.25 0.40 0.02" pos="2.00 0 0.88"/>
+    <geom class="wood" size="0.02 0.02 0.43" pos="1.77 -0.38 0.43"/>
+    <geom class="wood" size="0.02 0.02 0.43" pos="1.77  0.38 0.43"/>
+    <geom class="wood" size="0.02 0.02 0.43" pos="2.23 -0.38 0.43"/>
+    <geom class="wood" size="0.02 0.02 0.43" pos="2.23  0.38 0.43"/>
+
+    <!-- The target is paint on the table, 9 cm square. -->
+    <geom name="target_paint" class="paint" type="box" size="0.045 0.045 0.0005" pos="1.88 0.15 0.9005"
+          rgba="0.20 0.70 0.30 1"/>
+    <site name="target" pos="1.88 0.15 0.90"/>
+
+    <!-- The bowl, fixed to the table: 16 cm across, with a 4 cm rim. -->
+    <body name="bowl" pos="2.08 0.26 0.90">
+      <geom type="cylinder" size="0.08 0.0025" pos="0 0 0.0025" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos=" 0.078  0      0.02" euler="0 0   0" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos=" 0.068  0.039  0.02" euler="0 0  30" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos=" 0.039  0.068  0.02" euler="0 0  60" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos=" 0      0.078  0.02" euler="0 0  90" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos="-0.039  0.068  0.02" euler="0 0 120" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos="-0.068  0.039  0.02" euler="0 0 150" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos="-0.078  0      0.02" euler="0 0 180" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos="-0.068 -0.039  0.02" euler="0 0 210" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos="-0.039 -0.068  0.02" euler="0 0 240" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos=" 0     -0.078  0.02" euler="0 0 270" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos=" 0.039 -0.068  0.02" euler="0 0 300" rgba="0.20 0.35 0.80 1"/>
+      <geom type="box" size="0.004 0.021 0.02" pos=" 0.068 -0.039  0.02" euler="0 0 330" rgba="0.20 0.35 0.80 1"/>
+    </body>
+    <site name="bowl_centre" pos="2.08 0.26 0.905"/>
+
+    <!-- A 6 cm, 100 g red cube. -->
+    <body name="cube" pos="1.88 -0.05 0.93">
+      <freejoint/>
+      <geom type="box" size="0.03 0.03 0.03" mass="0.1" rgba="0.85 0.20 0.18 1"/>
+    </body>
+
+    <!-- A drink can: 6.6 cm across, 12 cm tall, 200 g. -->
+    <body name="can" pos="1.90 -0.25 0.96">
+      <freejoint/>
+      <geom type="cylinder" size="0.033 0.06" mass="0.2" rgba="0.95 0.80 0.15 1"/>
+    </body>
+
+    <!-- A bin on the floor to the right of the table: 30 x 30 cm, 35 cm tall, open on top. -->
+    <body name="bin" pos="1.85 -0.80 0">
+      <geom type="box" size="0.15 0.15 0.005" pos="0 0 0.005" rgba="0.30 0.30 0.32 1"/>
+      <geom type="box" size="0.005 0.15 0.175" pos=" 0.145 0 0.175" rgba="0.30 0.30 0.32 1"/>
+      <geom type="box" size="0.005 0.15 0.175" pos="-0.145 0 0.175" rgba="0.30 0.30 0.32 1"/>
+      <geom type="box" size="0.14 0.005 0.175" pos="0  0.145 0.175" rgba="0.30 0.30 0.32 1"/>
+      <geom type="box" size="0.14 0.005 0.175" pos="0 -0.145 0.175" rgba="0.30 0.30 0.32 1"/>
+    </body>
+    <site name="bin_centre" pos="1.85 -0.80 0.01"/>
+
+    <!-- RIGHT: a platform 1 m x 80 cm, 15 cm high, to step onto. -->
+    <geom name="platform" type="box" size="0.50 0.40 0.075" pos="0.30 -2.20 0.075" rgba="0.45 0.55 0.65 1"/>
+    <site name="platform_centre" pos="0.30 -2.20 0.15"/>
+
+    <!-- A shelf, open toward the middle of the room: 80 cm wide, 30 cm deep,
+         1.4 m tall, with boards at 0.70 and 1.10 m and on top. -->
+    <body name="shelf" pos="1.60 -2.50 0">
+      <geom class="wood" size="0.02 0.15 0.70" pos="-0.40 0 0.70"/>
+      <geom class="wood" size="0.02 0.15 0.70" pos=" 0.40 0 0.70"/>
+      <geom class="wood" size="0.42 0.01 0.70" pos="0 -0.15 0.70"/>
+      <geom class="wood" size="0.38 0.15 0.01" pos="0 0 0.70"/>
+      <geom class="wood" size="0.38 0.15 0.01" pos="0 0 1.10"/>
+      <geom class="wood" size="0.42 0.15 0.01" pos="0 0 1.40"/>
+    </body>
+
+    <!-- On the middle board: a cereal-sized box, 20 x 7 x 28 cm, 300 g. -->
+    <body name="box" pos="1.45 -2.48 0.85">
+      <freejoint/>
+      <geom type="box" size="0.10 0.035 0.14" mass="0.3" rgba="0.90 0.45 0.15 1"/>
+    </body>
+
+    <!-- On the top board: a book lying flat, 15 x 22 x 3 cm, 400 g. -->
+    <body name="book" pos="1.75 -2.48 1.425">
+      <freejoint/>
+      <geom type="box" size="0.075 0.11 0.015" mass="0.4" rgba="0.55 0.15 0.35 1"/>
+    </body>
+
+    <!-- LEFT: a size-5 football, 22 cm across, 430 g, with a little rolling
+         friction so it slows down instead of rolling forever. -->
+    <body name="ball" pos="0.30 1.60 0.11">
+      <freejoint/>
+      <geom type="sphere" size="0.11" mass="0.43" condim="6" friction="0.8 0.005 0.002"
+            rgba="0.95 0.95 0.95 1"/>
+    </body>
+
+    <!-- The goal, 1.6 m beyond the ball: two 1 m posts 1.2 m apart and a
+         crossbar. Its line on the floor is paint. -->
+    <geom class="white" type="cylinder" size="0.04 0.50" pos="-0.30 3.20 0.50"/>
+    <geom class="white" type="cylinder" size="0.04 0.50" pos=" 0.90 3.20 0.50"/>
+    <geom class="white" type="box" size="0.64 0.04 0.04" pos="0.30 3.20 1.00"/>
+    <geom name="goal_line" class="paint" type="box" size="0.60 0.02 0.0005" pos="0.30 3.20 0.0005"
+          rgba="0.95 0.95 0.95 1"/>
+    <site name="goal_centre" pos="0.30 3.20 0"/>
+
+    <!-- BEHIND, RIGHT: a stool, 40 cm square, seat at 50 cm. -->
+    <body name="stool" pos="-1.80 -0.80 0">
+      <geom class="wood" size="0.20 0.20 0.02" pos="0 0 0.48"/>
+      <geom class="wood" size="0.02 0.02 0.23" pos=" 0.17  0.17 0.23"/>
+      <geom class="wood" size="0.02 0.02 0.23" pos=" 0.17 -0.17 0.23"/>
+      <geom class="wood" size="0.02 0.02 0.23" pos="-0.17  0.17 0.23"/>
+      <geom class="wood" size="0.02 0.02 0.23" pos="-0.17 -0.17 0.23"/>
+    </body>
+    <site name="stool_seat" pos="-1.80 -0.80 0.50"/>
+
+    <!-- BEHIND, LEFT: a coffee table, 60 x 40 cm, surface at 45 cm, with three
+         8 cm blocks (150 g each) side by side, to stack. -->
+    <body name="coffee_table" pos="-1.80 1.20 0">
+      <geom class="wood" size="0.30 0.20 0.02" pos="0 0 0.43"/>
+      <geom class="wood" size="0.02 0.02 0.205" pos=" 0.27  0.17 0.205"/>
+      <geom class="wood" size="0.02 0.02 0.205" pos=" 0.27 -0.17 0.205"/>
+      <geom class="wood" size="0.02 0.02 0.205" pos="-0.27  0.17 0.205"/>
+      <geom class="wood" size="0.02 0.02 0.205" pos="-0.27 -0.17 0.205"/>
+    </body>
+    <body name="orange_block" pos="-1.80 1.05 0.49">
+      <freejoint/>
+      <geom type="box" size="0.04 0.04 0.04" mass="0.15" rgba="0.95 0.55 0.10 1"/>
+    </body>
+    <body name="purple_block" pos="-1.80 1.20 0.49">
+      <freejoint/>
+      <geom type="box" size="0.04 0.04 0.04" mass="0.15" rgba="0.55 0.30 0.80 1"/>
+    </body>
+    <body name="cyan_block" pos="-1.80 1.35 0.49">
+      <freejoint/>
+      <geom type="box" size="0.04 0.04 0.04" mass="0.15" rgba="0.15 0.75 0.85 1"/>
+    </body>
+  </worldbody>
+</mujoco>

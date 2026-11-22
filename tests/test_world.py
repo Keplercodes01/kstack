@@ -15,8 +15,25 @@ from kstack.world import Moment, World, format_moments
 
 UPPER = load_body(full=False)
 FULL = load_body(full=True)
-TABLE_SCENE = load_scene(Path(__file__).parent.parent / "scenes" / "table.xml")
-TABLE = load_body(TABLE_SCENE.build, full=False)
+PRIMARY_SCENE = load_scene(Path(__file__).parent.parent / "scenes" / "primary.xml")
+PRIMARY = load_body(PRIMARY_SCENE.build, full=True)
+
+# A table within reach of the pinned upper body, for testing contact and the object log.
+REACH_XML = """
+<mujoco model="reach">
+  <worldbody>
+    <geom type="box" size="0.25 0.30 0.02" pos="0.50 -0.60 0.88"/>
+    <body name="cube" pos="0.40 -0.54 0.93">
+      <freejoint/>
+      <geom type="box" size="0.03 0.03 0.03" mass="0.1"/>
+    </body>
+  </worldbody>
+</mujoco>
+"""
+_reach_dir = tempfile.TemporaryDirectory()
+(Path(_reach_dir.name) / "reach.xml").write_text(REACH_XML)
+REACH_SCENE = load_scene(Path(_reach_dir.name) / "reach.xml")
+REACH = load_body(REACH_SCENE.build, full=False)
 SETTLE = 0.25  # long enough for a saved file to be noticed and take effect
 
 
@@ -238,26 +255,43 @@ class FullBody(WorldTest):
         self.assertEqual({n: v for n, v in touch.items() if v > 0 and not n.endswith(("heel", "toe"))}, {})
 
 
-class Table(WorldTest):
-    body = TABLE
-    scene = TABLE_SCENE
+class Primary(WorldTest):
+    body = PRIMARY
+    scene = PRIMARY_SCENE
 
-    def test_a_hand_pushes_the_block_and_the_truth_is_logged_privately(self):
-        # Bring the right hand down beside the block, then sweep it left across the table.
-        beside = "waist_pitch 22 right_shoulder_pitch -30 right_shoulder_roll -6 right_shoulder_yaw 1 right_elbow 63"
-        across = "waist_pitch 30 right_shoulder_pitch -57 right_shoulder_roll 23 right_shoulder_yaw 8 right_elbow 86"
-        self.save(f"@ 1.5 {beside}\n@ 2.0 {beside}\n@ 4.0 {across}\n")
-        self.world.advance(4.0)
+    def test_the_world_settles_and_the_robot_stands_in_it_untouched(self):
+        start = {name: self.world.data.xpos[self.world.model.body(name).id].copy() for name in self.scene.bodies}
+        self.world.advance(3.0)
+        for name, position in start.items():
+            moved = np.linalg.norm(self.world.data.xpos[self.world.model.body(name).id] - position)
+            self.assertLess(moved, 0.005, f"{name} should rest where it was placed")
+        moment = self.world.view(None).moments[-1]
+        self.assertGreater(moment.base[3], 1.0, "the robot should still be standing")
+        touched = {n for n, v in zip(self.body.touch_names, moment.touch) if v > 0}
+        self.assertEqual({n for n in touched if not n.endswith(("heel", "toe"))}, set())
+
+
+class Reach(WorldTest):
+    body = REACH
+    scene = REACH_SCENE
+
+    def test_a_hand_pushes_the_cube_and_the_truth_is_logged_privately(self):
+        # Turn to the table, bring the right hand down beside the cube, then sweep it left toward the target.
+        hover = "waist_yaw -36 waist_pitch 15 right_shoulder_pitch -71 right_shoulder_roll -20 right_shoulder_yaw -49 right_elbow 96"
+        beside = "waist_yaw -36 waist_pitch 28 right_shoulder_pitch -71 right_shoulder_roll -20 right_shoulder_yaw -49 right_elbow 96"
+        across = "waist_yaw -36 waist_pitch 15 right_shoulder_pitch -61 right_shoulder_roll -6 right_shoulder_yaw -45 right_elbow 103"
+        self.save(f"@ 1.5 {hover}\n@ 2.5 {beside}\n@ 3.0 {beside}\n@ 5.0 {across}\n")
+        self.world.advance(5.0)
         right = [i for i, name in enumerate(self.body.touch_names) if name.startswith("touch_right_")]
         felt = max(m.touch[right].max() for m in self.world.view(-1).moments)
-        self.assertGreater(felt, 0.1, "the right hand should have felt the block")
+        self.assertGreater(felt, 0.1, "the right hand should have felt the cube")
 
         self.rollout.close()
         poses = (self.rollout.dir / "objects.log").read_text().splitlines()
-        self.assertEqual(poses[0].split()[:4], ["t", "block_x", "block_y", "block_z"])
-        self.assertEqual(len(poses), 1 + 41)
+        self.assertEqual(poses[0].split()[:4], ["t", "cube_x", "cube_y", "cube_z"])
+        self.assertEqual(len(poses), 1 + 51)
         start_y, end_y = float(poses[1].split()[2]), float(poses[-1].split()[2])
-        self.assertGreater(end_y - start_y, 0.02, "the hand should have pushed the block")
+        self.assertGreater(end_y - start_y, 0.02, "the hand should have pushed the cube")
 
 
 if __name__ == "__main__":
