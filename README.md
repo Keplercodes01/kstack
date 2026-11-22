@@ -1,0 +1,89 @@
+# kstack: Robotics as Code
+
+An LLM controls a humanoid robot the way it writes code. It predicts joint angles as text, writes them into a motion file, and the robot follows that file. There is no vision-language-action model and no menu of actions like `pick` or `place` in between: the model drives the joints directly.
+
+The bet is the **scaling hypothesis**. General models can already do some of this without training, and it should get better with model capability and training, the way coding agents did. kstack is the harness that tests it, so it stays thin and holds no model-specific logic.
+
+## How it works
+
+- **Body.** A Unitree H2 Plus humanoid with Sharpa Wave five-finger hands, simulated in MuJoCo. Unitree's URDF is loaded untouched and edited in memory. Each joint gets a motor with the same law as the real H2's: torque = stiffness × (target − angle) − damping × speed + torque, capped at the rated torque. `--body full` (the default, 75 joints) stands on its own and can fall; `--body upper` (63 joints) pins the pelvis.
+- **The world never stops.** It runs in real time at 1× from the moment it starts, while the agent thinks, writes and looks. A real robot doesn't pause for its brain, so this one doesn't either.
+- **The motion file.** The agent edits `motion.traj` with its normal file tools. Saving puts it into effect within about 0.2 s, while the robot moves:
+
+  ```
+  @ 12.0 right_shoulder_pitch -30 right_elbow 45
+  @ 12.8 right_shoulder_pitch -90 right_elbow.stiffness 0 right_elbow.torque 5
+  ```
+
+  Absolute times in seconds, only the channels that change, straight lines between rows. A joint's name sets its target angle in degrees; `.stiffness`, `.damping` and `.torque` drive its motor. Rows whose time has passed are skipped. Every save is checked against joint limits, speed limits and motor ranges; a file that fails is not taken, and the previous plan keeps playing.
+- **Feedback is raw.** Every 0.1 s the world records what each motor was aiming for (`plan`) and where each joint really was (`real`), plus touch on 29 patches of skin covering the whole body (fingers, palms, heels, toes, head, chest, back, pelvis, upper arms, forearms, thighs, shins), which way gravity pulls in the pelvis, torso, head, palms and feet, and, for the full body, the pelvis tilt and height. Both cameras take a frame every 0.5 s:
+
+  ```
+  @ 12.1 plan right_elbow 30.0
+  @ 12.1 real right_elbow 29.6 touch_right_index 1.2
+  ```
+
+  Nothing is compared, flagged or scored for the agent. It reads the gap between plan and real, and the pictures, and works out what went wrong itself.
+- **Senses.** The agent sees through two cameras: one in the face, at eye height, which turns with the neck, and an outside third-person camera that follows the robot from the front left and above, so it can see its whole body in the world. It picks one per look and switches as it likes. It knows its body from a plain-text description: every link, joint axis, limit, mass and motor.
+
+The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to start soon rather than pad the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, and to measure its own delay from the times in its replies.
+
+## Tools
+
+The agent reaches the robot only through an MCP server over HTTP:
+
+| Tool | Does |
+|---|---|
+| `instructions()` | Read first. A short plain-English guide: the rules, how to work, the motion file format and the feedback |
+| `body()` | The body as reference: every link, joint, limit and motor, the hands, touch patches and camera |
+| `look(since=None, command="", fingers=False, camera="head")` | Everything that happened after sim time `since`, or only the current moment without it. Returns at once with plan and real lines, touch, notes on saved files and up to 6 frames from the chosen camera, `head` or `outside` |
+| `where(angles=None)` | Forward kinematics: for the given joint angles (left-out joints as last measured), where the camera, elbows, wrists, palms, fingertips and feet would be, measured from the pelvis. Nothing moves. A real robot computes the same from its URDF |
+
+`look` keeps no state between calls, so any number of agents can watch one robot.
+
+## Running it
+
+Requires Python 3.11+. On macOS the viewer needs `mjpython`, which comes with MuJoCo. Run everything from the repository root.
+
+```
+python3 -m venv .venv && .venv/bin/pip install "mujoco>=4.0" "mcp>=2.0" pillow
+.venv/bin/mjpython -m kstack serve --workspace ~/dev/kstack-agents/claude-code \
+    [--scene <scene.xml>] [--body full|upper] [--window N] [--rollouts DIR] [--headless]
+```
+
+Then point an agent at `http://127.0.0.1:8765/mcp` from its own folder, outside this repository, so it can't read or edit the harness. For Claude Code, put this in that folder's `.mcp.json`:
+
+```json
+{ "mcpServers": { "robot": { "type": "http", "url": "http://127.0.0.1:8765/mcp" } } }
+```
+
+and run `claude` there. Turn on auto-accept for edits: the world keeps moving while a save waits for approval.
+
+Other commands:
+
+- `.venv/bin/mjpython -m kstack play examples/wave.traj` plays a motion file by hand.
+- `.venv/bin/python -m unittest discover tests` runs the tests.
+
+In the viewer, double-click an object to select it, then hold Ctrl and drag with the right mouse button to pull it.
+
+**Scenes** are plain MuJoCo XML files in world coordinates, passed with `--scene`; `scenes/table.xml` has a table, a red block and a green target. Without one the robot stands on an empty floor. Every free body in the scene becomes a tracked object, never shown to the agent.
+
+**Rollouts** are off unless you pass `--rollouts DIR`. Then each run is recorded as it happens: commands, every plan and real reading, every saved version of the motion file, the camera frames, and the true object poses. That is about 6 MB per 100 s, mostly frames.
+
+## Code
+
+| File | What it holds |
+|---|---|
+| `kstack/body.py` | Loads the model and builds either body form: motors, touch, gravity, cameras |
+| `kstack/motion.py` | Parses and checks the motion file, builds the paths |
+| `kstack/world.py` | The real-time loop: physics, taking saved files, recording, the feedback format |
+| `kstack/tools.py` | The four tools and the agent's guide |
+| `kstack/server.py` | The MCP server |
+| `kstack/spec.py` | The body description text |
+| `kstack/scenes.py` | Loads a scene from an XML file |
+| `kstack/rollout.py` | Writes a rollout as the world runs |
+| `kstack/__main__.py` | `serve` and `play` |
+
+## License
+
+MIT, see `LICENSE`. The robot model in `models/unitree_h2_plus/` is Unitree's, under its own BSD-3-Clause license (`models/unitree_h2_plus/LICENSE`). The finger stiffness and contact settings follow Google DeepMind's [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) model of the same hand (Apache-2.0).

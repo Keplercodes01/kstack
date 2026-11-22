@@ -1,0 +1,115 @@
+"""The motion file: parsing, the safety check, and the paths the motors follow.
+
+    @ 0.8 right_shoulder_pitch -90.0 right_elbow 45.0 right_elbow.stiffness 2
+
+Each row is an absolute time in seconds plus absolute values for the channels
+that change: a joint's name sets its target angle in degrees, and
+<joint>.stiffness, <joint>.damping and <joint>.torque set its motor. A channel
+changes in a straight line from where it is commanded now, or from its previous
+future row, and arrives at the new row's time. Channels not mentioned hold.
+
+Rows at or before the current time are ignored: they have passed. The world
+does not wait for the agent, so a row can pass while it is still being written.
+"""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from .body import Channel
+
+Paths = list[tuple[np.ndarray, np.ndarray]]  # per channel: times, values
+
+
+class MotionError(Exception):
+    """The motion file was refused. The message names the line and the reason."""
+
+
+@dataclass(frozen=True)
+class Row:
+    line: int  # line number in the file, for error messages
+    time: float
+    targets: tuple[tuple[str, float], ...]
+
+
+def parse(text: str, channel_names: list[str]) -> list[Row]:
+    known = set(channel_names)
+    rows: list[Row] = []
+    for number, raw in enumerate(text.splitlines(), start=1):
+        content = raw.split("#", 1)[0].strip()
+        if not content:
+            continue
+        where = f"line {number}"
+        tokens = content.split()
+        if tokens[0] != "@":
+            raise MotionError(f"{where}: a row must start with '@ <seconds>', got '{tokens[0]}'")
+        if len(tokens) < 4 or len(tokens) % 2 != 0:
+            raise MotionError(f"{where}: expected '@ <seconds> <channel> <value> ...'")
+        try:
+            time = float(tokens[1])
+        except ValueError:
+            raise MotionError(f"{where}: time '{tokens[1]}' is not a number") from None
+        if not np.isfinite(time) or time < 0:
+            raise MotionError(f"{where}: time must be a finite number >= 0, got {tokens[1]}")
+        if rows and time <= rows[-1].time:
+            raise MotionError(
+                f"{where}: time {time:g} does not come after the previous row's "
+                f"time {rows[-1].time:g}; rows must be in increasing time order"
+            )
+        targets = []
+        seen = set()
+        for name, value in zip(tokens[2::2], tokens[3::2]):
+            if name not in known:
+                raise MotionError(f"{where}: unknown joint or channel '{name}'")
+            if name in seen:
+                raise MotionError(f"{where}: '{name}' appears twice in one row")
+            seen.add(name)
+            try:
+                number_value = float(value)
+            except ValueError:
+                raise MotionError(f"{where}: value '{value}' for {name} is not a number") from None
+            if not np.isfinite(number_value):
+                raise MotionError(f"{where}: value for {name} must be finite, got {value}")
+            targets.append((name, number_value))
+        rows.append(Row(line=number, time=time, targets=tuple(targets)))
+    return rows
+
+
+def plan(rows: list[Row], channels: list[Channel], now: float, current: np.ndarray) -> Paths:
+    """Safety-check every future row and return each channel's path from `now`.
+
+    `current` is what each channel is commanded to at `now`. Rows at or before
+    `now` are ignored. Raises MotionError naming the first row that breaks a
+    limit or a speed limit.
+    """
+    index = {channel.name: i for i, channel in enumerate(channels)}
+    times = [[now] for _ in channels]
+    values = [[float(value)] for value in current]
+    for row in rows:
+        if row.time <= now:
+            continue
+        for name, target in row.targets:
+            i = index[name]
+            channel = channels[i]
+            where = f"line {row.line} (time {row.time:g}): {name}"
+            if not channel.lower <= target <= channel.upper:
+                raise MotionError(
+                    f"{where} {target:g} {channel.unit} is outside its limits "
+                    f"[{channel.lower:.4g}, {channel.upper:.4g}]"
+                )
+            span = row.time - times[i][-1]
+            speed = abs(target - values[i][-1]) / span
+            if speed > channel.max_velocity:
+                raise MotionError(
+                    f"{where} would move from {values[i][-1]:g} to {target:g} {channel.unit} in "
+                    f"{span:g} s = {speed:.0f} {channel.unit}/s, above its limit of "
+                    f"{channel.max_velocity:.0f} {channel.unit}/s"
+                )
+            times[i].append(row.time)
+            values[i].append(target)
+    return [(np.array(t), np.array(v)) for t, v in zip(times, values)]
+
+
+def sample(paths: Paths, time: float) -> np.ndarray:
+    """Commanded value of every channel at `time`; each holds after its last row."""
+    return np.array([np.interp(time, t, v) for t, v in paths])

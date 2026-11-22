@@ -1,0 +1,7 @@
+[project]
+name = "kstack"
+version = "0.1.0"
+description = "kstack, Robotics as Code: an LLM moves a simulated humanoid by writing joint angles into a file."
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["mujoco>=4.0", "mcp>=2.0", "pillow"]

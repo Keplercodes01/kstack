@@ -1,0 +1,184 @@
+"""Start the world and its MCP server, or play a motion file by hand.
+
+    .venv/bin/mjpython -m kstack serve --workspace <agent folder> --scene <scene.xml>
+    .venv/bin/mjpython -m kstack play examples/wave.traj
+
+The world runs in real time from the moment it starts and never pauses.
+Stopping `serve` ends the run; starting it again is a fresh start.
+Add --headless to either for no viewer window (then plain python works too).
+In the viewer, double-click an object to select it, then hold Ctrl and drag
+with the right mouse button to pull it.
+"""
+
+import argparse
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+from . import motion
+from .body import load_body
+from .rollout import Rollout
+from .scenes import load_scene
+from .tools import DEFAULT_WINDOW, MOTION_FILE, Tools, fresh_workspace
+from .world import World, format_moments
+
+HOST = "127.0.0.1"
+DEFAULT_PORT = 8765
+TICK = 0.001  # seconds the main loop sleeps between catching up with the wall clock
+VIEWER_HZ = 60
+PLAY_SETTLE_SECONDS = 1.0  # keep running after the last row so the body settles
+
+
+def serve(
+    workspace: Path, rollouts: Path | None, scene_file: Path | None, form: str, window: int, port: int, headless: bool
+) -> int:
+    from .server import build_server, port_is_free, start_in_background
+
+    if not port_is_free(HOST, port):
+        print(f"port {port} is already in use; is another world running?", file=sys.stderr)
+        return 1
+
+    scene = load_scene(scene_file)
+    body = load_body(scene.build, full=form == "full")
+    workspace = workspace.resolve()
+    fresh_workspace(workspace)
+    rollout = Rollout(rollouts, scene, body) if rollouts else None
+    world = World(body, workspace / MOTION_FILE, scene.bodies, rollout)
+    tools = Tools(world, workspace, rollout, window)
+    start_in_background(build_server(tools), HOST, port)
+    print(f"workspace  {workspace}")
+    print(f"rollout    {rollout.dir if rollout else 'off'}")
+    print(f"scene      {scene_file or 'empty floor'}")
+    print(f"body       {form} ({len(body.joints)} joints)")
+    print(f"agents connect to  http://{HOST}:{port}/mcp", flush=True)
+    try:
+        _run(world, headless, until=None)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if rollout:
+            rollout.close()
+    return 0
+
+
+def _run(world: World, headless: bool, until: float | None) -> None:
+    """Keep the world in step with the wall clock until `until`, or forever."""
+
+    def going() -> bool:
+        return until is None or world.time < until
+
+    if headless:
+        if until is None:
+            print("running without a viewer; press Ctrl-C to stop", flush=True)
+        while going():
+            world.keep_up()
+            time.sleep(TICK)
+        return
+
+    import mujoco.viewer
+
+    with mujoco.viewer.launch_passive(world.model, world.data) as viewer:
+        _keep_it_light(viewer)
+        world.viewer = viewer
+        next_sync = 0.0
+        while viewer.is_running() and going():
+            world.keep_up()
+            if time.perf_counter() >= next_sync:
+                viewer.sync()
+                next_sync = time.perf_counter() + 1 / VIEWER_HZ
+            time.sleep(TICK)
+        if until is not None:
+            print("motion finished; close the viewer window to exit", flush=True)
+            while viewer.is_running():
+                viewer.sync()
+                time.sleep(1 / VIEWER_HZ)
+
+
+def _keep_it_light(viewer) -> None:
+    """The viewer is for watching experiments, so it skips shadows, reflections,
+    the sky and haze: about half the drawing work. The agent's camera keeps them."""
+    import mujoco
+
+    with viewer.lock():
+        for flag in (
+            mujoco.mjtRndFlag.mjRND_SHADOW,
+            mujoco.mjtRndFlag.mjRND_REFLECTION,
+            mujoco.mjtRndFlag.mjRND_SKYBOX,
+            mujoco.mjtRndFlag.mjRND_HAZE,
+        ):
+            viewer.user_scn.flags[flag] = False
+
+
+def play(motion_file: Path, scene_file: Path | None, form: str, headless: bool) -> int:
+    """Play a motion file from the start in real time, printing what the body did."""
+    scene = load_scene(scene_file)
+    body = load_body(scene.build, full=form == "full")
+    try:
+        rows = motion.parse(motion_file.read_text(), [c.name for c in body.channels])
+        motion.plan(rows, body.channels, 0.0, body.default_command(np.zeros(len(body.joints))))
+    except motion.MotionError as error:
+        print(f"refused: {error}", file=sys.stderr)
+        return 1
+    world = World(body, motion_file, scene.bodies)
+    end = (rows[-1].time if rows else 0.0) + PLAY_SETTLE_SECONDS
+    if headless:
+        world.advance(end)
+    else:
+        _run(world, headless=False, until=end)
+    view = world.view(-1.0)
+    print(format_moments(body.names, view.moments, body.touch_names), flush=True)
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="kstack")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    serve_parser = commands.add_parser("serve", help="start the world and its MCP server")
+    serve_parser.add_argument(
+        "--workspace",
+        type=Path,
+        required=True,
+        help="the agent's folder: motion.traj is read from it, state.log and frames/ are written to it",
+    )
+    serve_parser.add_argument(
+        "--scene", type=Path, help="an MJCF file with the world around the robot; without one, an empty floor"
+    )
+    serve_parser.add_argument(
+        "--body",
+        choices=["full", "upper"],
+        default="full",
+        help="full: the whole humanoid, free-standing (default). upper: pinned pelvis, waist and arms",
+    )
+    serve_parser.add_argument(
+        "--window",
+        type=int,
+        default=DEFAULT_WINDOW,
+        help="how many recent moments (10 per second) the agent's state.log keeps",
+    )
+    serve_parser.add_argument(
+        "--rollouts",
+        type=Path,
+        help="record the run into a new folder here (off without it); nothing is ever deleted",
+    )
+    serve_parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    serve_parser.add_argument("--headless", action="store_true", help="no viewer window")
+
+    play_parser = commands.add_parser("play", help="play a motion file from the start, in real time")
+    play_parser.add_argument("motion_file", type=Path)
+    play_parser.add_argument("--scene", type=Path, help="an MJCF file with the world around the robot")
+    play_parser.add_argument("--body", choices=["full", "upper"], default="full")
+    play_parser.add_argument("--headless", action="store_true", help="no viewer window; runs as fast as it can")
+
+    args = parser.parse_args()
+    if args.command == "serve":
+        return serve(
+            args.workspace, args.rollouts, args.scene, args.body, args.window, args.port, args.headless
+        )
+    return play(args.motion_file, args.scene, args.body, args.headless)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
