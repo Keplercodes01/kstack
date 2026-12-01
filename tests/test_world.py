@@ -226,6 +226,8 @@ class FullBody(WorldTest):
         weight = self.body.model.body_subtreemass[0] * 9.81
         self.assertAlmostEqual(soles, weight, delta=0.1 * weight)
         self.assertEqual(touch["touch_left_palm"], 0.0)
+        shear = sum(touch[f"shear_{side}_{part}"] for side in ("left", "right") for part in ("heel", "toe"))
+        self.assertLess(shear, 0.1 * weight)  # standing still: pressed, hardly dragged
 
     def test_it_can_squat(self):
         bend = "{s}_hip_pitch -20 {s}_knee 40 {s}_ankle_pitch -20"
@@ -247,8 +249,9 @@ class FullBody(WorldTest):
         self.assertGreater(max(touch[n] for n in body_skin), 1.0, "it should feel the floor with more than hands and feet")
 
     def test_the_whole_body_has_skin_and_none_of_it_touches_at_rest(self):
-        self.assertEqual(len(self.body.touch_names), 29)
-        for name in ("touch_head", "touch_chest", "touch_back", "touch_pelvis_back", "touch_left_shin", "touch_right_forearm"):
+        self.assertEqual(len(self.body.touch_patches), 39)
+        self.assertEqual(len(self.body.touch_names), 78)
+        for name in ("touch_right_index_tip", "touch_right_index_base", "shear_right_index_tip", "touch_head", "touch_chest", "touch_back", "touch_pelvis_back", "touch_left_shin", "touch_right_forearm"):
             self.assertIn(name, self.body.touch_names)
         self.world.advance(1.0)
         touch = dict(zip(self.body.touch_names, self.world.view(None).moments[-1].touch))
@@ -285,6 +288,8 @@ class Reach(WorldTest):
         right = [i for i, name in enumerate(self.body.touch_names) if name.startswith("touch_right_")]
         felt = max(m.touch[right].max() for m in self.world.view(-1).moments)
         self.assertGreater(felt, 0.1, "the right hand should have felt the cube")
+        dragged = [i for i, name in enumerate(self.body.touch_names) if name.startswith("shear_right_")]
+        self.assertGreater(max(m.touch[dragged].max() for m in self.world.view(-1).moments), 0.1, "sweeping the cube drags along the skin")
 
         self.rollout.close()
         poses = (self.rollout.dir / "objects.log").read_text().splitlines()

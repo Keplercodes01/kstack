@@ -1,4 +1,4 @@
-"""The MCP server: the agent's four tools over HTTP on this machine.
+"""The MCP server: the agent's three tools over HTTP on this machine.
 
 The world runs on the main thread and never waits for the server. A tool call
 only reads what the world has recorded, so the server runs on its own thread
@@ -19,7 +19,7 @@ INSTRUCTIONS = (
     "control a simulated humanoid robot in a world that runs in real time and never pauses. "
     "You move it by writing joint angles over time into a motion file (saving it is acting), "
     "you see with look (through your own eyes, or from outside if you choose), body() describes "
-    "your body, and where is forward kinematics. "
+    "your body. "
     "Nothing tells you when something goes wrong; you compare and correct."
 )
 
@@ -31,15 +31,6 @@ LOOK = (
     "view of your whole body). Without `since`, only the current moment and the latest frame. Returns at once; the world keeps running. "
     "`command` is the user's request you are working on, word for word; pass it on your "
     "first look for each new request. `fingers` adds the finger joints to this reply."
-)
-
-
-WHERE = (
-    "Forward kinematics. Give joint angles in degrees, e.g. {\"right_elbow\": 40}; joints left out "
-    "are where they were last measured, and no angles means the body as it is now. Returns where "
-    "the head camera (and the direction it looks), elbows, wrists, palms (with their axes), "
-    "fingertips and feet would be, in metres in the pelvis frame (x forward, y left, z up). "
-    "Nothing moves. It knows only your body, never where anything else is."
 )
 
 
@@ -83,11 +74,6 @@ def build_server(tools: Tools) -> MCPServer:
         if command:
             label += f" {command!r}"
         return _to_content(answer(label, lambda: tools.look(since, command, fingers, camera)))
-
-    @server.tool(structured_output=False, description=WHERE)
-    async def where(ctx: Context, angles: dict[str, float] | None = None) -> list:
-        label = f"where({len(angles)} angles)" if angles else "where()"
-        return answer(label, lambda: tools.where(angles))
 
     return server
 

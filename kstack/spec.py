@@ -124,7 +124,8 @@ def body_spec(body: Body) -> str:
     lines += [
         "",
         "TOUCH",
-        "Each patch reports the force pressing on it, in newtons. A finger's patch covers every link of that finger.",
+        "Each patch reports two forces in newtons: touch_<patch> pressing into it, shear_<patch> dragging along it.",
+        "Each finger has a tip patch (its last link and pad) and a base patch (the rest of the finger).",
         "Each sole is split into heel and toe halfway along the foot; the torso into chest and back, and the",
         "pelvis into front and back, at their centre of mass. Every other patch covers all of its links.",
     ]

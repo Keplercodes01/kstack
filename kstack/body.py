@@ -114,12 +114,14 @@ class Channel:
 # What a free-standing body senses about its own pelvis, as an IMU would.
 BASE_NAMES = ("pelvis_roll", "pelvis_pitch", "pelvis_yaw", "pelvis_height")
 
-# Touch: the total contact force pressing on each patch of skin, in newtons.
-# Each hand has one patch per finger and one for the palm; each sole is split
+# Touch: on each patch of skin, the contact force pressing into it and the force
+# dragging along it (shear), in newtons. Each finger is split into its tip (the
+# last bone and its pad) and its base (the rest), and each hand has a palm; each sole is split
 # into heel and toe at the middle of the foot. The rest of the body is covered
 # too: the head, the chest and back (the torso split front to back), the front
 # and back of the pelvis, and on each side the upper arm, forearm, thigh and shin.
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
+FINGERTIP_LINKS = ("DP", "elastomer", "fingertip")  # a finger's links from the last joint out
 PALM = "hand_C_MC"
 FOOT = "ankle_pitch_link"
 TORSO = "torso_link"
@@ -207,12 +209,19 @@ class Body:
 
     @property
     def touch_names(self) -> list[str]:
-        return [p.name for p in self.touch_patches]
+        """Each patch's pressing force, then its shear: touch_<patch>, shear_<patch>, ..."""
+        out = []
+        for p in self.touch_patches:
+            out += [p.name, "shear_" + p.name.removeprefix("touch_")]
+        return out
 
     def touch(self, data: mujoco.MjData) -> np.ndarray:
-        """Contact force on each touch patch, in newtons: the size of the summed
-        contact force from everything touching it, the robot's own body included."""
-        totals = np.zeros((len(self.touch_patches), 3))
+        """For each touch patch in newtons, in the order of touch_names: the size of the
+        summed force pressing into it (along the contact normals) and of the summed force
+        dragging along it (across them), from everything touching it, the robot's own
+        body included."""
+        press = np.zeros((len(self.touch_patches), 3))
+        shear = np.zeros((len(self.touch_patches), 3))
         wrench = np.zeros(6)
         for i in range(data.ncon):
             contact = data.contact[i]
@@ -221,7 +230,8 @@ class Body:
             if not hits:
                 continue
             mujoco.mj_contactForce(self.model, data, i, wrench)
-            force = contact.frame.reshape(3, 3).T @ wrench[:3]  # contact frame to world
+            frame = contact.frame.reshape(3, 3)  # rows: the normal, then two tangents, in world axes
+            normal, along = frame[0] * wrench[0], frame[1:].T @ wrench[1:3]
             for k in hits:
                 patch = self.touch_patches[k]
                 if patch.split:
@@ -229,8 +239,10 @@ class Body:
                     x = (contact.pos - data.xpos[foot]) @ data.xmat[foot].reshape(3, 3)[:, 0]
                     if (x < middle) != patch.rear:
                         continue
-                totals[k] += force
-        return np.linalg.norm(totals, axis=1)
+                sign = 1.0 if bodies[1] in patch.bodies else -1.0  # the force acts on geom2, its reaction on geom1
+                press[k] += sign * normal
+                shear[k] += sign * along
+        return np.stack([np.linalg.norm(press, axis=1), np.linalg.norm(shear, axis=1)], axis=1).ravel()
 
     def gravity(self, data: mujoco.MjData) -> np.ndarray:
         """Which way gravity pulls in each of GRAVITY_PARTS' links: unit vectors, flattened."""
@@ -452,8 +464,11 @@ def _touch_patches(model: mujoco.MjModel) -> tuple[TouchPatch, ...]:
     patches = []
     for side in ("left", "right"):
         for finger in FINGERS:
-            ids = frozenset(i for i, n in enumerate(names) if n.startswith(f"{side}_{finger}_"))
-            patches.append(TouchPatch(f"touch_{side}_{finger}", ids))
+            links = [(i, n) for i, n in enumerate(names) if n.startswith(f"{side}_{finger}_")]
+            tip = frozenset(i for i, n in links if n.endswith(FINGERTIP_LINKS))
+            base = frozenset(i for i, _ in links) - tip
+            patches.append(TouchPatch(f"touch_{side}_{finger}_tip", tip))
+            patches.append(TouchPatch(f"touch_{side}_{finger}_base", base))
         patches.append(TouchPatch(f"touch_{side}_palm", frozenset({model.body(f"{side}_{PALM}").id})))
     for side in ("left", "right"):
         foot = model.body(f"{side}_{FOOT}").id

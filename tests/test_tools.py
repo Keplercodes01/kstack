@@ -58,16 +58,20 @@ class Instructions(ToolsTest):
         self.assertLess(rules, 1500)  # within the first lines, before anything else
         for rule in (
             "The world never waits", "Saving the motion file is acting", "Start soon",
-            "Edit, don't rewrite", "Cover your thinking", "Keep looking", "Change course at once",
+            "Edit, don't rewrite", "Keep looking", "Change course at once",
             "safe to hold", "Measure your own delay", "Nothing checks your work",
-            "You choose what you see", "where(angles) is forward kinematics",
+            "You choose what you see",
         ):
             self.assertIn(rule, text)
+        self.assertNotIn("Cover your thinking", text)
+        self.assertNotIn("where(", text)
         self.assertIn(str(self.motion), text)
         self.assertIn("Do not save memory notes", text)
         self.assertNotIn('"joint": ', text)  # no body tables here
         self.assertLess(len(text), 15000)
         self.assertNotIn("pelvis sensed", text)
+        self.assertNotIn("balanced stance", text)
+        self.assertIn("3. Plan the whole task", text)
 
     def test_the_body_is_its_own_reference(self):
         text = self.tools.body()
@@ -82,7 +86,8 @@ class Look(ToolsTest):
         text = text_of(reply)
         self.assertTrue(text.startswith("now 0.0 s.\nNo rows still to come"))
         self.assertEqual([row[:2] for row in rows(text)], [["0.0", "plan"], ["0.0", "real"]])
-        self.assertIn("touch_right_index", names_in(text))
+        self.assertIn("touch_right_index_tip", names_in(text))
+        self.assertIn("shear_right_index_tip", names_in(text))
         self.assertNotIn("right_index_PIP", names_in(text))  # fingers are left out
         self.assertIn("right_index_PIP", names_in(text_of(self.tools.look(fingers=True))))
         self.assertEqual(frames_in(reply), ["head camera at t=0.0 s"])
@@ -147,50 +152,6 @@ class Look(ToolsTest):
         self.assertEqual(list((self.workspace / "frames").iterdir()), [])
 
 
-def parts(reply) -> dict[str, list[float]]:
-    """where's lines as name -> the first three numbers (the position)."""
-    out = {}
-    for line in reply[0].splitlines()[1:]:
-        name, *rest = line.split()
-        out[name] = [float(v) for v in rest[:3]]
-    return out
-
-
-class Where(ToolsTest):
-    def test_it_is_forward_kinematics_from_the_pelvis(self):
-        at_rest = parts(self.tools.where())
-        self.assertEqual(at_rest["head_camera"], [0.1, 0.0, 0.678])
-        self.assertEqual(at_rest["right_hand_C_MC"], [0.311, -0.183, 0.214])
-        self.assertIn("looks 1.000 0.000 0.000", self.tools.where()[0])
-        self.assertNotIn("right_ankle_pitch_link", at_rest)  # the upper body has no feet to move
-
-        raised = parts(self.tools.where({"right_shoulder_pitch": -90, "right_elbow": 0}))
-        self.assertGreater(raised["right_index_fingertip"][2], at_rest["right_index_fingertip"][2] + 0.2)
-        self.assertEqual(raised["left_index_fingertip"], at_rest["left_index_fingertip"])
-        self.assertEqual(self.world.time, 0.0)  # nothing moved
-        self.assertEqual(parts(self.tools.where()), at_rest)
-
-    def test_left_out_joints_are_where_they_were_measured(self):
-        self.motion.write_text("@ 1.0 right_elbow 60\n")
-        self.world.advance(2.0)
-        now = parts(self.tools.where())
-        self.assertNotEqual(now["right_hand_C_MC"], [0.311, -0.183, 0.214])
-        commanded = parts(self.tools.where({"right_elbow": 60}))  # the elbow measured just short of 60
-        for a, b in zip(commanded["right_hand_C_MC"], now["right_hand_C_MC"]):
-            self.assertAlmostEqual(a, b, delta=0.01)
-
-    def test_bad_angles_are_refused(self):
-        for angles, reason in (({"right_knuckle": 10}, "unknown joint"), ({"right_elbow": 500}, "outside its limits")):
-            with self.assertRaises(Refused) as caught:
-                self.tools.where(angles)
-            self.assertIn(reason, str(caught.exception))
-
-    def test_the_guide_says_where_is_forward_kinematics(self):
-        text = self.tools.instructions()
-        self.assertIn("where(angles) is forward kinematics", text)
-        self.assertIn("WHERE (forward kinematics)", text)
-
-
 class FullBody(ToolsTest):
     body = FULL
 
@@ -203,9 +164,8 @@ class FullBody(ToolsTest):
         self.assertIn("touch_back", rows(text)[1])
         self.assertIn("which way gravity pulls", self.tools.instructions())
         self.assertIn("if you move carelessly it falls over", self.tools.instructions())
-
-    def test_where_includes_the_feet(self):
-        self.assertEqual(parts(self.tools.where())["left_ankle_pitch_link"], [0.021, 0.079, -0.985])
+        self.assertIn("3. Before anything else, get into a balanced stance", self.tools.instructions())
+        self.assertIn("4. Plan the whole task", self.tools.instructions())
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 # kstack: Robotics as Code
 
+> **Read this first.** Don't judge kstack by how well today's models do in it. Putting Opus 3 in Claude Code would not have made good software. The harness wasn't what was missing; the model was, and models grew into the harness through training. Today's models have never been trained to drive a body: they work it out in context from the instructions, and that only goes so far. The goal is a harness good enough that it stops being the bottleneck, so that what's left is RL and compute. When a run fails, the question is whether the harness or the model fell short, and the harness keeps improving until the answer is always the model.
+
 An LLM controls a humanoid robot the way it writes code. It predicts joint angles as text, writes them into a motion file, and the robot follows that file. There is no vision-language-action model and no menu of actions like `pick` or `place` in between: the model drives the joints directly.
 
 The bet is the **scaling hypothesis**. General models can already do some of this without training, and it should get better with model capability and training, the way coding agents did. kstack is the harness that tests it, so it stays thin and holds no model-specific logic.
@@ -16,11 +18,11 @@ The bet is the **scaling hypothesis**. General models can already do some of thi
   ```
 
   Absolute times in seconds, only the channels that change, straight lines between rows. A joint's name sets its target angle in degrees; `.stiffness`, `.damping` and `.torque` drive its motor. Rows whose time has passed are skipped. Every save is checked against joint limits, speed limits and motor ranges; a file that fails is not taken, and the previous plan keeps playing.
-- **Feedback is raw.** Every 0.1 s the world records what each motor was aiming for (`plan`) and where each joint really was (`real`), plus touch on 29 patches of skin covering the whole body (fingers, palms, heels, toes, head, chest, back, pelvis, upper arms, forearms, thighs, shins), which way gravity pulls in the pelvis, torso, head, palms and feet, and, for the full body, the pelvis tilt and height. Both cameras take a frame every 0.5 s:
+- **Feedback is raw.** Every 0.1 s the world records what each motor was aiming for (`plan`) and where each joint really was (`real`), plus touch on 39 patches of skin covering the whole body, each as a pressing and a shear force (fingertips and finger bases, palms, heels, toes, head, chest, back, pelvis, upper arms, forearms, thighs, shins), which way gravity pulls in the pelvis, torso, head, palms and feet, and, for the full body, the pelvis tilt and height. Both cameras take a frame every 0.5 s:
 
   ```
   @ 12.1 plan right_elbow 30.0
-  @ 12.1 real right_elbow 29.6 touch_right_index 1.2
+  @ 12.1 real right_elbow 29.6 touch_right_index_tip 1.2 shear_right_index_tip 0.4
   ```
 
   Nothing is compared, flagged or scored for the agent. It reads the gap between plan and real, and the pictures, and works out what went wrong itself.
@@ -37,7 +39,6 @@ The agent reaches the robot only through an MCP server over HTTP:
 | `instructions()` | Read first. A short plain-English guide: the rules, how to work, the motion file format and the feedback |
 | `body()` | The body as reference: every link, joint, limit and motor, the hands, touch patches and camera |
 | `look(since=None, command="", fingers=False, camera="head")` | Everything that happened after sim time `since`, or only the current moment without it. Returns at once with plan and real lines, touch, notes on saved files and up to 6 frames from the chosen camera, `head` or `outside` |
-| `where(angles=None)` | Forward kinematics: for the given joint angles (left-out joints as last measured), where the camera, elbows, wrists, palms, fingertips and feet would be, measured from the pelvis. Nothing moves. A real robot computes the same from its URDF |
 
 `look` keeps no state between calls, so any number of agents can watch one robot.
 
@@ -77,7 +78,7 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 | `kstack/body.py` | Loads the model and builds either body form: motors, touch, gravity, cameras |
 | `kstack/motion.py` | Parses and checks the motion file, builds the paths |
 | `kstack/world.py` | The real-time loop: physics, taking saved files, recording, the feedback format |
-| `kstack/tools.py` | The four tools and the agent's guide |
+| `kstack/tools.py` | The three tools and the agent's guide |
 | `kstack/server.py` | The MCP server |
 | `kstack/spec.py` | The body description text |
 | `kstack/scenes.py` | Loads a scene from an XML file |

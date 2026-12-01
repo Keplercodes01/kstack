@@ -4,12 +4,14 @@
 # Raise the upper arm out to the side and turn the forearm up.
 @ 1.0 right_shoulder_roll -80 right_shoulder_yaw -90 right_elbow 0
 
-# Wave: the elbow swings the forearm side to side.
-@ 1.4 right_elbow 35
-@ 1.9 right_elbow -30
-@ 2.4 right_elbow 35
-@ 2.9 right_elbow -30
-@ 3.3 right_elbow 0 right_shoulder_roll -80 right_shoulder_yaw -90
+# Wave: the elbow swings the forearm side to side, slowly enough that the
+# robot stays balanced (it stands on stiff joints, with no balance control).
+@ 1.6 right_elbow 35
+@ 2.2 right_elbow -30
+@ 2.8 right_elbow 35
+@ 3.4 right_elbow -30
+@ 4.0 right_elbow 0
 
-# Lower the arm back to the start.
-@ 4.3 right_shoulder_roll 0 right_shoulder_yaw 0
+# Lower the arm back to the start, then hold still.
+@ 5.5 right_shoulder_roll 0 right_shoulder_yaw 0
+@ 8.5 right_shoulder_roll 0

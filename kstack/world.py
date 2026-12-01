@@ -269,7 +269,7 @@ def format_moments(
     """Moments in the motion file's own form, two lines each:
 
         @ 2.1 plan right_elbow 30.0
-        @ 2.1 real right_elbow 29.6 touch_right_index 1.2
+        @ 2.1 real right_elbow 29.6 touch_right_index_tip 1.2 shear_right_index_tip 0.4
 
     `plan` is the angle each motor was aiming for, `real` where the joint was.
     A joint is listed on both lines when either value changed since the moment
