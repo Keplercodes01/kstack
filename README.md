@@ -84,6 +84,25 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 | `kstack/scenes.py` | Loads a scene from an XML file |
 | `kstack/rollout.py` | Writes a rollout as the world runs |
 | `kstack/__main__.py` | `serve` and `play` |
+| `kbench/` | The benchmark: tasks and their checks, the agents it runs, one trial |
+
+## Benchmark
+
+kbench runs a task with a model and judges it from the sim's true state, which the agent never sees. It uses kstack as it is: the harness itself never scores.
+
+```
+.venv/bin/python -m kbench trial push_cube --model claude-opus-5-5 [--effort high] [--limit S] [--keep]
+```
+
+A trial starts a fresh world, then runs the agent (`claude -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's three tools plus Read, Edit and Write inside that folder. It gets no shell, none of your Claude Code settings and no memory, so it works out its kinematics on the fly. Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
+
+Each trial adds one line to `results/<date>.jsonl` with:
+- the outcome: passed, failed, or void (the agent broke, or the sim fell behind real time)
+- when the task was first done, and when the robot fell
+- saves and refusals, tool calls, tokens and cost
+- the commit it ran on
+
+`--keep` also saves the agent's transcript, without its pictures.
 
 ## License
 
