@@ -60,7 +60,7 @@ class Instructions(ToolsTest):
             "The world never waits", "Saving the motion file is acting", "Start soon",
             "Edit, don't rewrite", "Keep looking", "Change course at once",
             "safe to hold", "Measure your own delay", "Nothing checks your work",
-            "You choose what you see",
+            "You choose what you see", "Never give up",
         ):
             self.assertIn(rule, text)
         self.assertNotIn("Cover your thinking", text)
