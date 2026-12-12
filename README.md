@@ -18,6 +18,14 @@ The bet is the **scaling hypothesis**. General models can already do some of thi
   ```
 
   Absolute times in seconds, only the channels that change, straight lines between rows. A joint's name sets its target angle in degrees; `.stiffness`, `.damping` and `.torque` drive its motor. Rows whose time has passed are skipped. Every save is checked against joint limits, speed limits and motor ranges; a file that fails is not taken, and the previous plan keeps playing.
+- **Reflexes.** The agent's turn takes seconds; a slip or a fall is over in less than one. So it can also write rules into `reflex.traj`, which the world checks every 0.01 s and carries out at once:
+
+  ```
+  when gravity_pelvis_z above -0.97 left_knee 40 right_knee 40
+  when touch_right_palm above 3 right_index_MCP_FE 60 right_middle_MCP_FE 60
+  ```
+
+  A rule watches anything on the `real` line (a joint angle, the pelvis, gravity, touch, shear). The first time it is past its value, its channels jump to its values and hold them until the agent saves a new motion file. Each rule fires once; saving the file arms them all again. The agent writes every rule; the harness ships none.
 - **Feedback is raw.** Every 0.1 s the world records what each motor was aiming for (`plan`) and where each joint really was (`real`), plus touch on 39 patches of skin covering the whole body, each as a pressing and a shear force (fingertips and finger bases, palms, heels, toes, head, chest, back, pelvis, upper arms, forearms, thighs, shins), which way gravity pulls in the pelvis, torso, head, palms and feet, and, for the full body, the pelvis tilt and height. Both cameras take a frame every 0.5 s:
 
   ```

@@ -17,7 +17,8 @@ from .tools import Jpeg, Refused, Reply, Tools
 INSTRUCTIONS = (
     "Call instructions() first, before anything else, and follow its rules exactly. You "
     "control a simulated humanoid robot in a world that runs in real time and never pauses. "
-    "You move it by writing joint angles over time into a motion file (saving it is acting), "
+    "You move it by writing joint angles over time into a motion file (saving it is acting) "
+    "and reflex rules into a reflex file, "
     "you see with look (through your own eyes, or from outside if you choose), body() describes "
     "your body. "
     "Nothing tells you when something goes wrong; you compare and correct."
@@ -26,7 +27,7 @@ INSTRUCTIONS = (
 LOOK = (
     "Return what happened after sim time `since`, as it is now: for every 0.1 s the angle "
     "each joint's motor was aiming for and the angle it really reached (degrees), touch, "
-    "notes on saved motion files, and up to 6 frames from the camera you choose: "
+    "notes on saved motion and reflex files and reflexes that fired, and up to 6 frames from the camera you choose: "
     "`camera=\"head\"` (your own eyes, the default) or `camera=\"outside\"` (a third-person "
     "view of your whole body). Without `since`, only the current moment and the latest frame. Returns at once; the world keeps running. "
     "`command` is the user's request you are working on, word for word; pass it on your "
