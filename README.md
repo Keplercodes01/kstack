@@ -42,6 +42,23 @@ The agent reaches the robot only through an MCP server over HTTP:
 
 `look` keeps no state between calls, so any number of agents can watch one robot.
 
+## Console
+
+![The kstack console: the agent's conversation on the left, the live world on the right](docs/console.png)
+
+The easiest way to drive the robot. One command starts the world and opens a page in your browser, where you prompt the agent and watch it work:
+
+```
+.venv/bin/python -m console [--scene <scene.xml>] [--body full|upper] [--host 0.0.0.0]
+```
+
+It needs [Claude Code](https://claude.com/claude-code), installed and signed in: runs use your own login. The world starts at once and never pauses. Each request goes to the same Claude Code conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's three tools plus Read, Edit and Write in that folder and no shell, as in the benchmark.
+
+- Pick the model and effort for each request. Switching keeps the conversation.
+- The page shows a camera that follows the robot, next to what the agent says, thinks and does: its looks with the pictures it saw, and its edits to the motion file.
+- Stop interrupts the agent; the world runs on. New world is the only reset. Ctrl-C in the terminal quits.
+- `--host 0.0.0.0` lets others on your network open the page. Anyone who can open it can also send requests, on your login.
+
 ## Running it
 
 Requires Python 3.11+. On macOS the viewer needs `mjpython`, which comes with MuJoCo. Run everything from the repository root.

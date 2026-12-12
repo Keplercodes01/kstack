@@ -119,6 +119,11 @@ class Agent(unittest.TestCase):
         self.assertNotIn("--effort", command)
         self.assertEqual(command[2], "Wave.")
 
+    def test_without_a_prompt_claude_code_is_one_conversation_on_its_input(self):
+        command = ClaudeCode("claude-opus-5-5").command(None, "http://127.0.0.1:8766/mcp")
+        self.assertEqual(command[:4], ["claude", "-p", "--input-format", "stream-json"])
+        self.assertEqual(command[command.index("--tools") + 1], "Read,Edit,Write")
+
     def test_a_parent_claude_code_session_does_not_leak_into_the_agent(self):
         os.environ["CLAUDECODE"], os.environ["CLAUDE_EFFORT"] = "1", "max"
         try:

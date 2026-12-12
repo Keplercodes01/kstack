@@ -45,21 +45,28 @@ class ClaudeCode:
 
     name = "claude-code"
 
-    def command(self, prompt: str, url: str) -> list[str]:
-        """The agent, told `prompt`, with the robot's server at `url` and nothing else."""
+    def command(self, prompt: str | None, url: str, resume: str | None = None) -> list[str]:
+        """The agent, told `prompt`, with the robot's server at `url` and nothing else. With
+        no `prompt` it is one conversation: it takes each request as stream-json on its input,
+        and keeps its session so it can go on as `resume` with another model or effort."""
         robot = {"mcpServers": {"robot": {"type": "http", "url": url}}}
+        start = ["claude", "-p", prompt] if prompt is not None else ["claude", "-p", "--input-format", "stream-json"]
         command = [
-            "claude", "-p", prompt,
+            *start,
             "--model", self.model,
             "--mcp-config", json.dumps(robot), "--strict-mcp-config",
             "--tools", "Read,Edit,Write",  # no shell
             "--allowedTools", ",".join(f"mcp__robot__{tool}" for tool in ROBOT_TOOLS),
             "--permission-mode", "acceptEdits",  # edits in its own folder go through, anything outside is refused
             "--setting-sources", "project,local",  # not the user's own settings
-            "--settings", json.dumps({"autoMemoryEnabled": False}),  # nothing carries over between trials
-            "--no-session-persistence",
+            # nothing carries over between trials; thinking comes as readable summaries, not blanks
+            "--settings", json.dumps({"autoMemoryEnabled": False, "showThinkingSummaries": True}),
             "--output-format", "stream-json", "--verbose",
         ]  # fmt: skip
+        if prompt is not None:
+            command.append("--no-session-persistence")
+        if resume:
+            command += ["--resume", resume]
         if self.effort:
             command += ["--effort", self.effort]
         return command
