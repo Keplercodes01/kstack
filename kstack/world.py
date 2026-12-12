@@ -3,7 +3,8 @@
 The sim follows the wall clock at 1x, whatever the agent is doing. Every 0.1 s
 it checks the motion file; once a saved change has settled, it runs the safety
 check and, if the file passes, makes it the plan from that moment on. If it
-fails, the old plan keeps playing. Either way a note says so.
+fails, the old plan keeps playing. Either way a note says so. The reflex file
+is taken the same way, and its rules are checked every 0.01 s.
 
 Every 0.1 s it records what the body sensed next to what the motors were aiming
 for, and every 0.5 s a frame from each camera, the head and the outside one. The last ten minutes stay in memory
@@ -24,7 +25,7 @@ import mujoco
 import numpy as np
 from PIL import Image
 
-from . import motion
+from . import motion, reflex
 from .body import BASE_NAMES, CAMERA_HEIGHT, CAMERA_NAME, CAMERA_WIDTH, CAMERAS, GRAVITY_NAMES, Body
 
 LOG_PERIOD = 0.1  # seconds between recorded moments, and between looks at the motion file
@@ -74,11 +75,19 @@ class View:
 
 
 class World:
-    def __init__(self, body: Body, motion_file: Path, objects: tuple[str, ...] = (), rollout=None):
+    def __init__(
+        self,
+        body: Body,
+        motion_file: Path,
+        objects: tuple[str, ...] = (),
+        rollout=None,
+        reflex_file: Path | None = None,
+    ):
         self.body = body
         self.model = body.model
         self.data = mujoco.MjData(self.model)
         self.motion_file = Path(motion_file)
+        self.reflex_file = Path(reflex_file) if reflex_file else None
         self.objects = objects  # free scene bodies whose true pose goes to the rollout only
         self._object_ids = [self.model.body(name).id for name in objects]
         self.rollout = rollout
@@ -88,6 +97,7 @@ class World:
         dt = self.model.opt.timestep
         self._steps_per_log = round(LOG_PERIOD / dt)
         self._steps_per_frame = round(FRAME_PERIOD / dt)
+        self._steps_per_reflex = max(1, round(reflex.REFLEX_PERIOD / dt))
         self.moments: deque[Moment] = deque(maxlen=round(KEEP_SECONDS / LOG_PERIOD))
         self.frames: deque[Frame] = deque(maxlen=round(KEEP_SECONDS / FRAME_PERIOD) * len(CAMERAS))
         self.notes: deque[Note] = deque(maxlen=round(KEEP_SECONDS / LOG_PERIOD))
@@ -102,9 +112,13 @@ class World:
         body.command(self.data, self.commanded)
         self._paths: motion.Paths | None = None
         self._plan_end: float | None = None
-        self._stamp = None  # (mtime, size) of the motion file at the last check
-        self._settled = True
-        self._text = ""  # the last file text that was checked
+        self._motion_watch = _Watch(self.motion_file)
+        self._text = ""  # the last motion file text that was checked
+        self._reflex_watch = _Watch(self.reflex_file) if self.reflex_file else None
+        self._sense_names = reflex.sense_names(body)
+        self._rules: list[reflex.Rule] = []
+        self._armed: list[bool] = []  # per rule: not yet fired since the reflex file was saved
+        self._read_senses = None
         self._wall_origin: float | None = None  # wall-clock time at sim time 0
         self._record_moment()
         self._record_frame()
@@ -141,8 +155,12 @@ class World:
         self.body.command(self.data, self.commanded)
         mujoco.mj_step(self.model, self.data)
         self.steps += 1
+        if self.steps % self._steps_per_reflex == 0 and any(self._armed):
+            self._check_reflexes()
         if self.steps % self._steps_per_log == 0:
             self._check_file()
+            if self._reflex_watch:
+                self._check_reflex_file()
             self._record_moment()
         if self.steps % self._steps_per_frame == 0:
             self._record_frame()
@@ -167,25 +185,55 @@ class World:
 
     def _check_file(self) -> None:
         """Take a saved motion file into effect once it has stopped changing."""
-        try:
-            stat = self.motion_file.stat()
-            stamp = (stat.st_mtime_ns, stat.st_size)
-        except FileNotFoundError:
-            stamp = None
-        if stamp != self._stamp:  # still being written, perhaps: look again next time
-            self._stamp, self._settled = stamp, False
-            return
-        if self._settled:
-            return
-        self._settled = True
-        try:
-            text = self.motion_file.read_text()
-        except FileNotFoundError:
-            text = ""
-        if text == self._text:
+        text = self._motion_watch.poll()
+        if text is None or text == self._text:
             return
         self._text = text
         self._take(text)
+
+    def _check_reflex_file(self) -> None:
+        """Take a saved reflex file into effect, arming every rule in it, even if unchanged."""
+        text = self._reflex_watch.poll()
+        if text is None:
+            return
+        now = self.time
+        try:
+            rules = reflex.parse(text, self._sense_names, self.body.channels)
+        except reflex.ReflexError as error:
+            note = f"reflex file refused, the previous rules stay as they were: {error}"
+        else:
+            self._rules, self._armed = rules, [True] * len(rules)
+            self._read_senses = reflex.reader(self.body, [rule.sense for rule in rules])
+            count = f"{len(rules)} rule{'s' if len(rules) != 1 else ''}"
+            note = f"reflex file in effect, {count} armed" if rules else "reflex file in effect, no rules"
+        self._note(now, note)
+        if self.rollout:
+            self.rollout.motion(now, text, note)
+
+    def _check_reflexes(self) -> None:
+        """Fire every armed rule whose sense is past its value."""
+        readings = self._read_senses(self.data)
+        index = {name: i for i, name in enumerate(self._channel_names)}
+        now = self.time
+        for k, rule in enumerate(self._rules):
+            if not self._armed[k] or not rule.holds(readings[k]):
+                continue
+            self._armed[k] = False
+            commanded = self.commanded.copy()
+            for name, value in rule.targets:
+                i = index[name]
+                commanded[i] = value
+                if self._paths is not None:  # hold it there, whatever the motion file says
+                    self._paths[i] = (np.array([now]), np.array([value]))
+            self.commanded = commanded
+            note = f"reflex line {rule.line} fired: {rule.sense} was {readings[k]:.4g}"
+            self._note(now, note)
+            if self.rollout:
+                self.rollout.motion(now, "", note)
+
+    def _note(self, now: float, text: str) -> None:
+        with self.lock:
+            self.notes.append(Note(now, text))
 
     def _take(self, text: str) -> None:
         now = self.time
@@ -203,8 +251,7 @@ class World:
                 if ahead
                 else "motion file in effect, no rows ahead: holding the current targets"
             )
-        with self.lock:
-            self.notes.append(Note(now, note))
+        self._note(now, note)
         if self.rollout:
             self.rollout.motion(now, text, note)
 
@@ -253,6 +300,34 @@ class World:
             self.data.xfrc_applied[:] = 0
             mujoco.mjv_applyPerturbPose(self.model, self.data, self.viewer.perturb, 0)
             mujoco.mjv_applyPerturbForce(self.model, self.data, self.viewer.perturb)
+
+
+class _Watch:
+    """A file the agent saves with its own tools, read once a save has settled."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self._stamp = None  # (mtime, size) at the last poll
+        self._settled = True
+
+    def poll(self) -> str | None:
+        """The file's text if a save has settled since the last poll (empty if it was
+        deleted), else None. A file still changing is read at a later poll."""
+        try:
+            stat = self.path.stat()
+            stamp = (stat.st_mtime_ns, stat.st_size)
+        except FileNotFoundError:
+            stamp = None
+        if stamp != self._stamp:  # still being written, perhaps: look again next time
+            self._stamp, self._settled = stamp, False
+            return None
+        if self._settled:
+            return None
+        self._settled = True
+        try:
+            return self.path.read_text()
+        except FileNotFoundError:
+            return ""
 
 
 def _number(value: float, digits: int = 1) -> str:

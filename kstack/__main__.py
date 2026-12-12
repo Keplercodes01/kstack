@@ -21,7 +21,7 @@ from . import motion
 from .body import load_body
 from .rollout import Rollout
 from .scenes import load_scene
-from .tools import DEFAULT_WINDOW, MOTION_FILE, Tools, fresh_workspace
+from .tools import DEFAULT_WINDOW, MOTION_FILE, REFLEX_FILE, Tools, fresh_workspace
 from .world import World, format_moments
 
 HOST = "127.0.0.1"
@@ -45,7 +45,7 @@ def serve(
     workspace = workspace.resolve()
     fresh_workspace(workspace)
     rollout = Rollout(rollouts, scene, body) if rollouts else None
-    world = World(body, workspace / MOTION_FILE, scene.bodies, rollout)
+    world = World(body, workspace / MOTION_FILE, scene.bodies, rollout, workspace / REFLEX_FILE)
     tools = Tools(world, workspace, rollout, window)
     start_in_background(build_server(tools), HOST, port)
     print(f"workspace  {workspace}")

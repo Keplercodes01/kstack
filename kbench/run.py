@@ -20,7 +20,7 @@ from pathlib import Path
 from kstack.body import load_body
 from kstack.scenes import load_scene
 from kstack.server import build_server, port_is_free, start_in_background
-from kstack.tools import MOTION_FILE, Tools
+from kstack.tools import MOTION_FILE, REFLEX_FILE, Tools
 from kstack.world import World
 
 from . import ROOT
@@ -45,7 +45,7 @@ def run_trial(task: Task, agent, folder: Path = FOLDER, transcript: Path | None 
     started = datetime.now()
     _empty(folder)
     scene = load_scene(SCENE)
-    world = World(load_body(scene.build, full=True), folder / MOTION_FILE, scene.bodies)
+    world = World(load_body(scene.build, full=True), folder / MOTION_FILE, scene.bodies, reflex_file=folder / REFLEX_FILE)
     port = _free_port()
     start_in_background(build_server(Tools(world, folder)), HOST, port)
     _wait_for(port)

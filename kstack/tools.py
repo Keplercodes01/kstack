@@ -6,7 +6,8 @@
                                    through the head camera or the outside one
 
 The agent moves the robot by editing `motion.traj` in its workspace with its own
-file tools; saving puts it into effect. The world never waits for the agent.
+file tools; saving puts it into effect. Rules in `reflex.traj` fire at once on
+what the body senses. The world never waits for the agent.
 `look` keeps no state between calls, so any number of agents can watch the same
 robot. Feedback is raw: nothing here compares, scores or summarises.
 """
@@ -20,11 +21,13 @@ import numpy as np
 from .body import CAMERA_NAME, CAMERAS
 from .rollout import Rollout, frame_name
 from .spec import body_spec
+from .reflex import REFLEX_PERIOD
 from .world import FRAME_PERIOD, KEEP_SECONDS, LOG_PERIOD, Frame, Moment, World, format_moments
 
 DEFAULT_WINDOW = 100  # moments kept in the workspace's state.log; 10 seconds
 MAX_FRAMES = 6  # head-camera frames in one reply
 MOTION_FILE = "motion.traj"
+REFLEX_FILE = "reflex.traj"
 STATE_LOG = "state.log"
 FRAMES_DIR = "frames"
 
@@ -76,12 +79,22 @@ Each row is: @ <seconds> <joint> <degrees> [<joint> <degrees> ...]     ('#' star
 - Plan as far ahead as the task needs; there is no limit.
 - Every save is checked against the joint limits, speed limits and motor ranges. If a row fails, the file is not put into effect, the previous plan keeps playing, and your next look names the row and the reason.
 
+REFLEX FILE RULES
+Reflex file: {reflex_file}
+Your turn takes seconds; a slip or a fall is over in less than one. A reflex is a rule you write ahead of time that the world carries out at once, without waiting for you.
+Each line is: when <sense> above|below <value> <channel> <value> [<channel> <value> ...]     ('#' starts a comment)
+For example: when touch_right_palm above 3 right_index_MCP_FE 60 right_middle_MCP_FE 60
+- <sense> is any name the real line carries: {sense_kinds}. <channel> is anything the motion file takes: a joint's angle, stiffness, damping or torque.
+- The world checks every rule every {reflex_s:g} s. The first time a rule's sense is above (or below) its value, the rule fires: its channels jump to its values at once and hold them, whatever the motion file says, until you save a new motion file. That one moves them on from where they are.
+- Each rule fires once. Saving the reflex file arms every rule in it again. Delete a line to drop it.
+- Every save is checked against the joint limits and motor ranges. If a line fails, the file is not put into effect and the rules you had stay as they were.
+
 FEEDBACK
 look(since=<t>) returns everything that happened after sim time t; look() with no time returns only the current moment. Feedback is written like the motion file, with two lines for each 0.1 s:
     @ 12.1 plan right_elbow 30.0
     @ 12.1 real right_elbow 29.6 touch_right_index_tip 1.2 shear_right_index_tip 0.4
 plan is the angle the joint's motor was aiming for at that moment, read off your file between its rows. real is where the joint really was. A joint is listed on both lines whenever either value changed since the moment before, so the two always line up; anything not listed is as it was the last time it was listed. The first moment of every reply lists everything. A moment where nothing changed has no lines. {senses}
-Lines starting with '#' say what became of a saved motion file: in effect, or refused and why.
+Lines starting with '#' say what became of a saved motion or reflex file (in effect, or refused and why) and when a reflex fired.
 Nothing is compared or interpreted for you.
 Both cameras take a picture every {frame_s:g} s: "head" is what your eyes see, "outside" the third-person view. A reply carries up to {frames} pictures from the camera you chose, spread evenly over its span and ending with the latest; both are kept, so you can switch and still see the past from either.
 Finger joints are left out unless you pass fingers=true; your fingers move and hold as commanded either way, and finger touch is always shown.
@@ -136,6 +149,7 @@ def fresh_workspace(workspace: Path) -> None:
     """Clear what an earlier run left behind: a new run starts with no motion file."""
     workspace.mkdir(parents=True, exist_ok=True)
     (workspace / MOTION_FILE).unlink(missing_ok=True)
+    (workspace / REFLEX_FILE).unlink(missing_ok=True)
     (workspace / STATE_LOG).unlink(missing_ok=True)
     (workspace / FRAMES_DIR).mkdir(exist_ok=True)
     for frame in (workspace / FRAMES_DIR).glob("*.jpg"):
@@ -161,8 +175,12 @@ class Tools:
     def instructions(self) -> str:
         """The plain-English guide, the rules and the file formats. No body tables."""
         body = self.world.body
+        kinds = "a joint's angle, " + ("the pelvis's roll, pitch, yaw and height, " if body.full else "")
         rules = RULES.format(
             motion_file=self.world.motion_file,
+            reflex_file=self.world.reflex_file or self.workspace / REFLEX_FILE,
+            sense_kinds=kinds + "gravity_<part>_x/y/z, touch_<patch> or shear_<patch>",
+            reflex_s=REFLEX_PERIOD,
             senses=(FULL_SENSES if body.full else "") + GRAVITY_SENSES + TOUCH_SENSES,
             frame_s=FRAME_PERIOD,
             frames=MAX_FRAMES,
