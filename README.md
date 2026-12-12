@@ -52,9 +52,17 @@ The easiest way to drive the robot. One command starts the world and opens a pag
 .venv/bin/python -m console [--scene <scene.xml>] [--body full|upper] [--host 0.0.0.0]
 ```
 
-It needs [Claude Code](https://claude.com/claude-code), installed and signed in: runs use your own login. The world starts at once and never pauses. Each request goes to the same Claude Code conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's three tools plus Read, Edit and Write in that folder and no shell, as in the benchmark.
+It needs at least one agent CLI, installed and signed in with your own subscription; the page offers the models of each one it finds:
 
-- Pick the model and effort for each request. Switching keeps the conversation.
+| Agent | Models | Install, then sign in |
+|---|---|---|
+| [Claude Code](https://claude.com/claude-code) | Claude (Opus, Sonnet, Haiku, Fable) | `claude` |
+| [Codex](https://github.com/openai/codex) | GPT, with a ChatGPT plan | `npm i -g @openai/codex`, then `codex login` |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | Gemini, with a Google account | `npm i -g @google/gemini-cli`, then run `gemini` once |
+
+The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's three tools plus reading and editing files in that folder and no shell, as in the benchmark.
+
+- Pick the model and effort for each request. Switching keeps the conversation, unless the new model runs in another CLI: then a new conversation starts, in the same world.
 - The page shows a camera that follows the robot, next to what the agent says, thinks and does: its looks with the pictures it saw, and its edits to the motion file.
 - Stop interrupts the agent; the world runs on. New world is the only reset. Ctrl-C in the terminal quits.
 - `--host 0.0.0.0` lets others on your network open the page. Anyone who can open it can also send requests, on your login.
@@ -76,6 +84,14 @@ Then point an agent at `http://127.0.0.1:8765/mcp` from its own folder, outside 
 ```
 
 and run `claude` there. Turn on auto-accept for edits: the world keeps moving while a save waits for approval.
+
+Codex and Gemini CLI connect the same way. For Codex, add the server once with `codex mcp add robot --url http://127.0.0.1:8765/mcp`; for Gemini CLI, put this in the folder's `.gemini/settings.json`:
+
+```json
+{ "mcpServers": { "robot": { "httpUrl": "http://127.0.0.1:8765/mcp" } } }
+```
+
+Either way, let it edit files without asking, for the same reason. Started by hand, every CLI keeps its shell and its other tools; the console and the benchmark take those away.
 
 Other commands:
 
@@ -111,7 +127,9 @@ kbench runs a task with a model and judges it from the sim's true state, which t
 .venv/bin/python -m kbench trial push_cube --model claude-opus-5-5 [--effort high] [--limit S] [--keep]
 ```
 
-A trial starts a fresh world, then runs the agent (`claude -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's three tools plus Read, Edit and Write inside that folder. It gets no shell, none of your Claude Code settings and no memory, so it works out its kinematics on the fly. Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
+The model's name picks its agent, which must be installed and signed in as for the console: `claude-*` runs in Claude Code, `gpt-*` in Codex (for example `gpt-6.3-astra`), `gemini-*` in Gemini CLI (for example `gemini-3.5-flash`).
+
+A trial starts a fresh world, then runs the agent (`claude -p`, `codex exec` or `gemini -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's three tools plus reading and editing files inside that folder. It gets no shell, none of your own settings for its CLI and no memory, so it works out its kinematics on the fly. One difference remains: Codex's models call every tool from inside a JavaScript sandbox (no files, no network), so a Codex agent can compute with code, where the others can't; it also has no tool to read a file, only to patch one. Gemini's effort sets the thinking level of Gemini 3 models (`xhigh` and `max` are its highest, `high`). Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
 
 Each trial adds one line to `results/<date>.jsonl` with:
 - the outcome: passed, failed, or void (the agent broke, or the sim fell behind real time)

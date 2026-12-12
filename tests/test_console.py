@@ -1,6 +1,11 @@
 import unittest
 
-from console.__main__ import Feed, translate
+from console.__main__ import MODELS, Feed
+from kbench.agents import ClaudeCode, Report, agent_for
+
+
+def translate(event: dict) -> list[dict]:
+    return ClaudeCode("claude-opus-5-5").read(event, Report())
 
 
 class TranslateTest(unittest.TestCase):
@@ -60,6 +65,14 @@ class FeedTest(unittest.TestCase):
         self.assertEqual(feed.world, 2)
         self.assertEqual(feed.events, [{"type": "prompt", "text": "Squat.", "t": 0.0}])
         self.assertEqual(feed.status, {"agent": "idle", "queued": 0})
+
+
+class ModelsTest(unittest.TestCase):
+    def test_each_model_on_the_page_runs_in_the_agent_it_is_listed_under(self):
+        names = {"claude": "claude-code", "codex": "codex", "gemini": "gemini"}
+        for cli, family in MODELS.items():
+            for model in family:
+                self.assertEqual(agent_for(model).name, names[cli])
 
 
 if __name__ == "__main__":

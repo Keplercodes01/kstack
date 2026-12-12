@@ -51,8 +51,10 @@ def run_trial(task: Task, agent, folder: Path = FOLDER, transcript: Path | None 
     _wait_for(port)
 
     report = Report()
+    url = f"http://{HOST}:{port}/mcp"
+    agent.prepare(folder, url)
     process = subprocess.Popen(
-        agent.command(prompt, f"http://{HOST}:{port}/mcp"),
+        agent.command(prompt, url),
         cwd=folder,
         env=agent.env(),
         stdin=subprocess.DEVNULL,
@@ -100,6 +102,7 @@ def run_trial(task: Task, agent, folder: Path = FOLDER, transcript: Path | None 
         reader.join(timeout=STOP_GRACE)
     process.stdout.close()
     process.stderr.close()
+    agent.forget(report.session, folder)
 
     if report.connected is None:
         void = "the agent did not start: " + _tail(errors)
@@ -179,10 +182,10 @@ def _follow(stream, agent, report: Report, transcript: Path | None) -> None:
                 event = json.loads(line)
             except ValueError:
                 continue
-            said = agent.read(event, report)
-            if said:
-                said = " ".join(said.split())
-                print(f"agent: {said[:SAID_CHARS]}{'…' if len(said) > SAID_CHARS else ''}", flush=True)
+            for shown in agent.read(event, report):
+                if shown["type"] == "text":
+                    said = " ".join(shown["text"].split())
+                    print(f"agent: {said[:SAID_CHARS]}{'…' if len(said) > SAID_CHARS else ''}", flush=True)
             if out:
                 out.write(json.dumps(_without_pictures(event)) + "\n")
     finally:
@@ -193,7 +196,7 @@ def _follow(stream, agent, report: Report, transcript: Path | None) -> None:
 def _without_pictures(value):
     """The event with each picture's data replaced by its length, so transcripts stay small."""
     if isinstance(value, dict):
-        if value.get("type") == "base64" and isinstance(value.get("data"), str):
+        if value.get("type") in ("base64", "image") and isinstance(value.get("data"), str):
             return {**value, "data": f"<{len(value['data'])} base64 characters>"}
         return {key: _without_pictures(item) for key, item in value.items()}
     if isinstance(value, list):

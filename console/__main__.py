@@ -4,18 +4,19 @@
 
 It starts the world and opens the page. The world runs from then on and never
 pauses. Each request on the page goes to the same agent conversation (Claude
-Code, with your own login, launched the way kbench launches it, in its own folder
-outside the repository), so the robot and the agent both remember what came
-before. Stop interrupts the agent; the world runs on. New world is the only reset.
-Ctrl-C quits. `--host 0.0.0.0` lets others on the same network open the page.
+Code, Codex or Gemini CLI, whichever runs the model picked, with your own login,
+launched the way kbench launches it, in its own folder outside the repository),
+so the robot and the agent both remember what came before. Stop interrupts the
+agent; the world runs on. New world is the only reset. Ctrl-C quits.
+`--host 0.0.0.0` lets others on the same network open the page.
 
 kstack is used as it is: the agent reaches the robot only through the MCP server.
 """
 
 import argparse
 import json
-import os
 import queue
+import shutil
 import signal
 import subprocess
 import sys
@@ -25,7 +26,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from kbench.agents import ClaudeCode, Report
+from kbench.agents import ClaudeCode, Report, agent_for
 from kbench.run import HOST, STOP_GRACE, _empty, _free_port, _stop, _tail, _wait_for
 from kstack.body import load_body
 from kstack.scenes import load_scene
@@ -41,15 +42,32 @@ FOLDER = Path.home() / "dev" / "kstack-agents" / "console"  # the agent's folder
 DEFAULT_PORT = 8700
 TICK = 0.001  # seconds the loop sleeps between catching up with the wall clock
 CLOCK_PERIOD = 0.5  # seconds between clock updates to each page
-# Claude Code's models, newest first in each family. Fable needs usage credits on some plans.
+# The models on the page, newest first in each family, by the CLI that runs them; only
+# those whose CLI is installed are offered. Fable needs usage credits on some plans.
 MODELS = {
-    "claude-opus-5-5": "Opus 5.5", "claude-opus-5": "Opus 5", "claude-opus-4-8": "Opus 4.8",
-    "claude-opus-4-7": "Opus 4.7", "claude-opus-4-6": "Opus 4.6",
-    "claude-sonnet-5-5": "Sonnet 5.5", "claude-sonnet-5": "Sonnet 5", "claude-sonnet-4-6": "Sonnet 4.6",
-    "claude-haiku-5-5": "Haiku 5.5", "claude-haiku-4-5": "Haiku 4.5",
-    "claude-fable-5-2": "Fable 5.2", "claude-fable-5-1": "Fable 5.1", "claude-fable-5": "Fable 5",
+    "claude": {
+        "claude-opus-5-5": "Opus 5.5", "claude-opus-5": "Opus 5", "claude-opus-4-8": "Opus 4.8",
+        "claude-opus-4-7": "Opus 4.7", "claude-opus-4-6": "Opus 4.6",
+        "claude-sonnet-5-5": "Sonnet 5.5", "claude-sonnet-5": "Sonnet 5", "claude-sonnet-4-6": "Sonnet 4.6",
+        "claude-haiku-5-5": "Haiku 5.5", "claude-haiku-4-5": "Haiku 4.5",
+        "claude-fable-5-2": "Fable 5.2", "claude-fable-5-1": "Fable 5.1", "claude-fable-5": "Fable 5",
+    },
+    "codex": {
+        "gpt-6.3-astra": "GPT-6.3 Astra", "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-6.1-terra": "GPT-6.1 Terra",
+        "gpt-6-luna": "GPT-6 Luna",
+    },
+    "gemini": {
+        "gemini-3.1-pro-preview": "Gemini 3.1 Pro", "gemini-3.8-flash": "Gemini 3.8 Flash",
+        "gemini-3.5-flash": "Gemini 3.5 Flash", "gemini-2.5-pro": "Gemini 2.5 Pro",
+    },
 }  # fmt: skip
+NAMES = {model: name for family in MODELS.values() for model, name in family.items()}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+
+def installed() -> dict[str, str]:
+    """The models whose agent CLI is on this computer, by id, with their names."""
+    return {model: name for cli, family in MODELS.items() if shutil.which(cli) for model, name in family.items()}
 
 
 class Feed:
@@ -98,8 +116,7 @@ class Agent:
 
     def __init__(self, kind: ClaudeCode, url: str, folder: Path, feed: Feed, resume: str | None = None):
         self.kind, self.feed = kind, feed
-        self.report = Report()
-        self.session = resume  # Claude Code's session id, once it says
+        self.report = Report(session=resume)
         self.pending = 0  # requests sent and not yet answered
         self.muted = False  # once it is being ended, nothing more of it reaches the page
         self.errors: list[str] = []
@@ -139,6 +156,10 @@ class Agent:
     def problem(self) -> str:
         return _tail(self.errors)
 
+    @property
+    def session(self) -> str | None:
+        return self.report.session
+
     def _send(self, message: dict) -> None:
         try:
             self.process.stdin.write(json.dumps(message) + "\n")
@@ -155,14 +176,12 @@ class Agent:
                 continue
             if self.muted:
                 continue
-            self.kind.read(event, self.report)
+            shown = self.kind.read(event, self.report)
             kind = event.get("type")
-            if kind == "system" and event.get("subtype") == "init":
-                self.session = event.get("session_id") or self.session
-                if self.report.connected is False:
-                    self.feed.add({"type": "problem", "text": "The robot's server did not connect to the agent."})
-            for shown in translate(event):
-                self.feed.add(shown)
+            if kind == "system" and event.get("subtype") == "init" and self.report.connected is False:
+                self.feed.add({"type": "problem", "text": "The robot's server did not connect to the agent."})
+            for each in shown:
+                self.feed.add(each)
             if kind == "result":
                 self.pending = max(0, self.pending - 1)
                 if event.get("is_error") and event.get("subtype") != "error_during_execution":
@@ -173,6 +192,106 @@ class Agent:
                 self.pending = len(response.get("still_queued") or [])
                 self.feed.add({"type": "stopped"})
             self.feed.set(agent="working" if self.pending else "idle", queued=max(0, self.pending - 1))
+
+
+class TurnAgent:
+    """Codex or Gemini CLI: one run per request, each going on with the same session. Requests
+    sent while one runs wait their turn. Going on with another model or effort means a new
+    TurnAgent resuming the same session."""
+
+    def __init__(self, kind, url: str, folder: Path, feed: Feed, resume: str | None = None):
+        self.kind, self.url, self.folder, self.feed = kind, url, folder, feed
+        self.session = resume  # the CLI's session id, once it says
+        self.waiting: list[str] = []
+        self.process: subprocess.Popen | None = None
+        self.report = Report()
+        self.muted = False  # once it is being ended, nothing more of it reaches the page
+        self.stopped = False  # the request running now was stopped from the page
+        self.errors: list[str] = []
+        self.lock = threading.Lock()
+
+    def alive(self) -> bool:
+        return True  # a run that fails says so on the page; the next request starts another
+
+    def ask(self, prompt: str) -> None:
+        with self.lock:
+            self.waiting.append(prompt)
+            if self.process is None:
+                self._next()
+            self._status()
+
+    def interrupt(self) -> None:
+        with self.lock:
+            if self.process and self.process.poll() is None:
+                self.stopped = True
+                self.process.send_signal(signal.SIGINT)
+
+    def close(self) -> None:
+        self.muted = True
+        with self.lock:
+            self.waiting.clear()
+            process = self.process
+        if process:
+            _stop(process)
+
+    def problem(self) -> str:
+        return _tail(self.errors)
+
+    def _next(self) -> None:
+        """Start the next waiting request, if any (with the lock held)."""
+        self.process = None
+        if self.muted or not self.waiting:
+            return
+        prompt = self.waiting.pop(0)
+        self.report, self.errors, self.stopped = Report(session=self.session), [], False
+        self.kind.prepare(self.folder, self.url)
+        try:
+            self.process = subprocess.Popen(
+                self.kind.command(prompt, self.url, self.session, keep=True),
+                cwd=self.folder,
+                env=self.kind.env(),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+        except OSError as error:
+            self.feed.add({"type": "problem", "text": f"The agent did not start: {error}"})
+            self.feed.add({"type": "done"})
+            return self._next()
+        threading.Thread(target=self._follow, args=(self.process,), daemon=True).start()
+
+    def _follow(self, process: subprocess.Popen) -> None:
+        """Read one run's output as it comes and pass it on to the pages; then start the next."""
+        said = self.errors  # this run's own
+        errors = threading.Thread(target=lambda: said.extend(process.stderr), daemon=True)
+        errors.start()
+        for line in process.stdout:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not self.muted:
+                for shown in self.kind.read(event, self.report):
+                    self.feed.add(shown)
+                self.session = self.report.session or self.session
+        process.wait()
+        errors.join(timeout=STOP_GRACE)
+        with self.lock:
+            if not self.muted:
+                if self.stopped:
+                    self.feed.add({"type": "stopped"})
+                else:
+                    if not self.report.finished:
+                        self.feed.add({"type": "problem", "text": self.report.error or "The agent stopped: " + self.problem()})
+                    self.feed.add({"type": "done"})
+            self._next()
+            self._status()
+
+    def _status(self) -> None:
+        if not self.muted:
+            running = self.process is not None
+            self.feed.set(agent="working" if running else "idle", queued=len(self.waiting))
 
 
 class Console:
@@ -190,14 +309,14 @@ class Console:
         start_in_background(build_server(self.current), HOST, self.port)
         _wait_for(self.port)
         self.world: World | None = None
-        self.agent: Agent | None = None
+        self.agent: Agent | TurnAgent | None = None
         self.session: str | None = None  # the conversation, kept across agents until a new world
+        self.talking = None  # the agent kind whose conversation that is
 
     def new_world(self) -> None:
         """A fresh world and, with the next request, a fresh agent: the only reset."""
         self._end_agent()
-        _forget(self.session)
-        self.session = None
+        self._forget()
         self.current.tools = None
         self.video.close()
         _empty(self.folder)
@@ -221,7 +340,7 @@ class Console:
 
     def close(self) -> None:
         self._end_agent()
-        _forget(self.session)
+        self._forget()
         self.video.close()
 
     def _obey(self) -> None:
@@ -232,12 +351,17 @@ class Console:
                 return
             if command == "prompt":
                 prompt, kind = args
-                self.feed.add({"type": "prompt", "text": prompt, "model": MODELS.get(kind.model, kind.model), "effort": kind.effort})
+                self.feed.add({"type": "prompt", "text": prompt, "model": NAMES.get(kind.model, kind.model), "effort": kind.effort})
                 if self.agent and self.agent.kind != kind:  # same conversation, another model or effort
                     self._end_agent(running=True)
+                if self.talking and self.talking.name != kind.name:  # another CLI: it cannot go on with this one's
+                    self._forget()
+                    self.feed.add({"type": "problem", "text": "A new conversation: this model runs in another agent, which cannot go on with this one's. The world goes on."})
                 if self.agent is None:
                     url = f"http://{HOST}:{self.port}/mcp"
-                    self.agent = Agent(kind, url, self.folder, self.feed, resume=self.session)
+                    start = Agent if isinstance(kind, ClaudeCode) else TurnAgent
+                    self.agent = start(kind, url, self.folder, self.feed, resume=self.session)
+                    self.talking = kind
                 self.agent.ask(prompt)
                 print(f"request at {self.world.time:.1f} s ({kind.model}, {kind.effort}): {prompt!r}", flush=True)
             elif command == "stop" and self.agent:
@@ -247,11 +371,12 @@ class Console:
 
     def _end_agent(self, running: bool = False) -> None:
         """Interrupt the agent and let it exit; with `running`, the world goes on meanwhile."""
-        if self.agent and running:
+        process = self.agent and self.agent.process
+        if running and process and process.poll() is None:
             self.agent.muted = True
-            self.agent.process.send_signal(signal.SIGINT)
+            process.send_signal(signal.SIGINT)
             deadline = time.monotonic() + STOP_GRACE
-            while self.agent.alive() and time.monotonic() < deadline:
+            while process.poll() is None and time.monotonic() < deadline:
                 self.world.keep_up()
                 self.video.keep_up(self.world)
                 time.sleep(TICK)
@@ -261,53 +386,11 @@ class Console:
             self.agent = None
         self.feed.set(agent="idle", queued=0)
 
-
-def _forget(session: str | None) -> None:
-    """Delete a finished conversation's transcript, which Claude Code keeps so it can resume."""
-    if not session:
-        return
-    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
-    for path in (config / "projects").glob(f"*/{session}.jsonl"):
-        path.unlink(missing_ok=True)
-
-
-def translate(event: dict) -> list[dict]:
-    """The parts of one stream-json event of Claude Code that the page shows."""
-    kind = event.get("type")
-    message = event.get("message") or {}
-    content = message.get("content")
-    out = []
-    if kind == "assistant":
-        for block in content or []:
-            if block.get("type") == "text" and block.get("text", "").strip():
-                out.append({"type": "text", "text": block["text"]})
-            elif block.get("type") == "thinking" and block.get("thinking", "").strip():
-                out.append({"type": "thinking", "text": block["thinking"]})
-            elif block.get("type") == "tool_use":
-                name = block.get("name", "").removeprefix("mcp__robot__")
-                out.append({"type": "tool", "id": block.get("id"), "name": name, "input": block.get("input") or {}})
-    elif kind == "user" and isinstance(content, list):
-        for block in content:
-            if block.get("type") != "tool_result":
-                continue
-            parts = block.get("content")
-            parts = [{"type": "text", "text": parts}] if isinstance(parts, str) else parts or []
-            texts = [part.get("text", "") for part in parts if part.get("type") == "text"]
-            images = [
-                part["source"]["data"]
-                for part in parts
-                if part.get("type") == "image" and (part.get("source") or {}).get("type") == "base64"
-            ]
-            out.append(
-                {
-                    "type": "result",
-                    "id": block.get("tool_use_id"),
-                    "text": "\n".join(texts),
-                    "images": images,
-                    "error": bool(block.get("is_error")),
-                }
-            )
-    return out
+    def _forget(self) -> None:
+        """Delete the finished conversation, which its agent kept so it could go on."""
+        if self.talking:
+            self.talking.forget(self.session, self.folder)
+        self.session = self.talking = None
 
 
 def handler(console: Console, about: dict):
@@ -336,9 +419,9 @@ def handler(console: Console, about: dict):
                     asked = {}
                 prompt = str(asked.get("prompt", "")).strip()
                 model, effort = asked.get("model", about["model"]), asked.get("effort", about["effort"])
-                if not prompt or model not in MODELS or effort not in EFFORTS:
+                if not prompt or model not in about["models"] or effort not in EFFORTS:
                     return self._send(400, "text/plain", b"empty request, or an unknown model or effort")
-                console.commands.put(("prompt", prompt, ClaudeCode(model, effort)))
+                console.commands.put(("prompt", prompt, agent_for(model, effort)))
             elif path in ("/stop", "/new"):
                 console.commands.put((path[1:],))
             else:
@@ -405,20 +488,25 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="console")
     parser.add_argument("--scene", type=Path, default=ROOT / "scenes" / "primary.xml")
     parser.add_argument("--body", choices=["full", "upper"], default="full")
-    parser.add_argument("--model", choices=sorted(MODELS), default="claude-opus-5-5", help="the page's first choice")
+    parser.add_argument("--model", choices=sorted(NAMES), help="the page's first choice (default: the newest one installed)")
     parser.add_argument("--effort", choices=EFFORTS, default="low", help="the page's first choice")
     parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets others on the network open the page")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--no-open", action="store_true", help="don't open the page in the browser")
     args = parser.parse_args()
+    models = installed()
+    if not models:
+        parser.error("no agent CLI found: install Claude Code (claude), Codex (codex) or Gemini CLI (gemini)")
+    if args.model and args.model not in models:
+        parser.error(f"{args.model} runs in an agent CLI that is not installed")
     # Ctrl-C quits, even when started from a shell that ignores it, and the agent's own
     # interrupt (on Stop or a switch) reaches it: a child inherits an ignored signal.
     signal.signal(signal.SIGINT, signal.default_int_handler)
 
     console = Console(args.scene, args.body == "full", FOLDER)
     about = {
-        "scene": console.scene.name, "body": args.body, "model": args.model, "effort": args.effort,
-        "models": MODELS, "efforts": EFFORTS,
+        "scene": console.scene.name, "body": args.body, "model": args.model or next(iter(models)),
+        "effort": args.effort, "models": models, "efforts": EFFORTS,
     }  # fmt: skip
     server = ThreadingHTTPServer((args.host, args.port), handler(console, about))
     server.daemon_threads = True

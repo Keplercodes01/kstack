@@ -2,7 +2,9 @@
 
     .venv/bin/python -m kbench trial push_cube --model claude-opus-5-5
 
-Each trial appends one line to results/<date>.jsonl.
+The model's name picks its agent: claude-* runs in Claude Code, gpt-* in Codex,
+gemini-* in Gemini CLI, each on its user's own login. Each trial appends one line
+to results/<date>.jsonl.
 """
 
 import argparse
@@ -11,7 +13,7 @@ import sys
 from datetime import datetime
 
 from . import ROOT
-from .agents import ClaudeCode
+from .agents import agent_for
 from .run import request, run_trial
 from .tasks import TASKS
 
@@ -20,7 +22,7 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
 def trial(task_name: str, model: str, effort: str | None, limit: float | None, keep: bool) -> int:
-    task, agent = TASKS[task_name], ClaudeCode(model, effort)
+    task, agent = TASKS[task_name], agent_for(model, effort)
     stamp = datetime.now()
     RESULTS.mkdir(exist_ok=True)
     transcript = None
@@ -57,11 +59,15 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     one = commands.add_parser("trial", help="run one task once with one model")
     one.add_argument("task", choices=sorted(TASKS))
-    one.add_argument("--model", required=True, help="e.g. claude-opus-5-5")
+    one.add_argument("--model", required=True, help="e.g. claude-opus-5-5, gpt-6.3-astra or gemini-3.5-flash")
     one.add_argument("--effort", choices=EFFORTS, help="default: the model's own")
     one.add_argument("--limit", type=float, help="sim seconds, instead of the task's own limit")
     one.add_argument("--keep", action="store_true", help="keep the agent's transcript, without its pictures")
     args = parser.parse_args()
+    try:
+        agent_for(args.model)
+    except ValueError as error:
+        parser.error(str(error))
     return trial(args.task, args.model, args.effort, args.limit, args.keep)
 
 
