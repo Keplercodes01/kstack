@@ -69,7 +69,7 @@ class FeedTest(unittest.TestCase):
 
 class ModelsTest(unittest.TestCase):
     def test_each_model_on_the_page_runs_in_the_agent_it_is_listed_under(self):
-        names = {"claude": "claude-code", "codex": "codex", "gemini": "gemini"}
+        names = {"claude": "claude-code", "codex": "codex", "agy": "antigravity"}
         for cli, family in MODELS.items():
             for model in family:
                 self.assertEqual(agent_for(model).name, names[cli])

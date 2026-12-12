@@ -1,4 +1,4 @@
-"""The agents kbench can run: Claude Code, Codex and Gemini CLI, each with any of its models.
+"""The agents kbench can run: Claude Code, Codex and Antigravity, each with any of its models.
 
 Every agent runs in its own folder outside kstack and kbench and reaches the
 robot only through the MCP server. It has no shell: it reads and edits files
@@ -10,6 +10,8 @@ settings and no memory.
 What each CLI cannot match: Codex's models call every tool from inside a JavaScript
 sandbox (no files, no network), so a Codex agent can compute with code where the
 others cannot; and it edits files only by patching them, with no tool to read one.
+Antigravity's agent sees the robot's tools by name only and reads what they do from
+its own data folder, which it may read for that; it also keeps a task list.
 
 All three take the same calls: `command` (how to start it), `env`, `prepare` (files
 it needs in its folder first), `read` (one event of its output, as the console page
@@ -59,7 +61,7 @@ def agent_for(model: str, effort: str | None = None):
     if model.startswith(("gpt-", "codex-")):
         return Codex(model, effort)
     if model.startswith("gemini-"):
-        return Gemini(model, effort)
+        return Antigravity(model, effort)
     raise ValueError(f"no agent runs {model!r}: Claude models start with claude-, Codex ones with gpt-, Gemini ones with gemini-")
 
 
@@ -259,92 +261,112 @@ class Codex:
                 pass  # no Codex to ask
 
 
-GEMINI_TOOLS = ("read_file", "write_file", "replace")  # read, write and edit files in its folder
-GEMINI_THINKING = {"low": "LOW", "medium": "MEDIUM", "high": "HIGH", "xhigh": "HIGH", "max": "HIGH"}
-GEMINI_SHOWN = {"read_file": "Read", "write_file": "Write", "replace": "Edit"}  # as the page names them
+AGY_TOOLS = ("read_file", "edit_file", "write_file")  # read, edit and write files in its folder
+AGY_SHOWN = {"read_file": "Read", "edit_file": "Edit", "write_file": "Write"}  # as the page names them
+AGY_AGENT = """---
+name: kstack
+description: Drives a robot through the robot MCP server.
+tools: [{tools}]
+commandExecutionPolicy: off
+---
+"""
 
 
 @dataclass(frozen=True)
-class Gemini:
-    model: str  # e.g. gemini-3.5-flash
-    effort: str | None = None  # its thinking level, for Gemini 3 models: low, medium, or high (xhigh, max)
+class Antigravity:
+    model: str  # e.g. gemini-4-hydrogen
+    effort: str | None = None  # low, medium, high, xhigh or max, as the model allows
 
-    name = "gemini"
+    name = "antigravity"
 
     def command(self, prompt: str, url: str, resume: str | None = None, keep: bool = False) -> list[str]:
-        """The agent, told `prompt`. It answers one request and exits; the next goes on with
-        its session as `resume`. Its tools and the robot's server are in its folder's settings,
-        written by `prepare`."""
+        """The agent (Google's Antigravity CLI), told `prompt`. It answers one request and exits;
+        the next goes on with its conversation as `resume`. The robot's server and its tools are
+        in its folder, written by `prepare`."""
+        robot_docs = Path.home() / ".gemini" / "antigravity-cli" / "mcp" / "robot"  # where it keeps the server's own descriptions
+        permissions = {"allow": ["mcp(robot/*)", f"read_file({robot_docs})"], "deny": ["command(*)"]}
         command = [
-            "gemini", f"--prompt={prompt}", "--model", self.model, "--output-format", "stream-json",
-            "--approval-mode", "yolo",  # it has no tool that reaches past its folder and the robot
-            "--allowed-mcp-server-names", "robot", "--extensions", "none",
+            "agy", f"--print={prompt}", "--agent", "kstack", "--model", self.model,
+            "--output-format", "stream-json",
+            "--mode", "accept-edits",  # edits in its own folder go through; anything it cannot ask for is refused
+            "--settings", json.dumps({"permissions": permissions}),  # for this run only, never saved
+            "--disable-slash-commands",
         ]  # fmt: skip
+        if self.effort:
+            command += ["--effort", self.effort]
         if resume:
-            command += ["--resume", resume]
+            command += ["--conversation", resume]
         return command
 
     def env(self) -> dict[str, str]:
-        return {**os.environ, "GEMINI_CLI_TRUST_WORKSPACE": "true"}  # so it reads its folder's settings
+        return dict(os.environ)
 
     def prepare(self, folder: Path, url: str) -> None:
-        """Its settings, in its folder: these override the user's own."""
-        settings = {
-            "mcpServers": {"robot": {"httpUrl": url, "trust": True}},
-            "mcp": {"allowed": ["robot"]},
-            "tools": {"core": [*GEMINI_TOOLS, *(f"mcp_robot_{tool}" for tool in ROBOT_TOOLS)]},  # these and no others
-            "context": {"fileName": "NO-CONTEXT-FILE.md"},  # none of the user's GEMINI.md files
-        }
-        if self.effort:
-            thinking = {"thinkingConfig": {"thinkingLevel": GEMINI_THINKING[self.effort]}}
-            override = {"match": {"model": "chat-base-3"}, "modelConfig": {"generateContentConfig": thinking}}
-            settings["modelConfigs"] = {"customOverrides": [override]}
-        (folder / ".gemini").mkdir(parents=True, exist_ok=True)
-        (folder / ".gemini" / "settings.json").write_text(json.dumps(settings, indent=2) + "\n")
+        """The robot's server, and an agent with only files and that server (no shell, web,
+        browser or helpers), in its folder."""
+        agents = folder / ".agents"
+        (agents / "agents").mkdir(parents=True, exist_ok=True)
+        (agents / "mcp_config.json").write_text(json.dumps({"mcpServers": {"robot": {"serverUrl": url}}}, indent=2) + "\n")
+        (agents / "agents" / "kstack.md").write_text(AGY_AGENT.format(tools=", ".join(AGY_TOOLS)))
 
     def read(self, event: dict, report: Report) -> list[dict]:
         """Take in one event of the agent's stream-json output; return what the page shows of it.
         Its messages come in pieces, shown once whole."""
-        kind = event.get("type")
+        kind = event.get("event")
         if kind == "init":
-            report.connected = True  # its folder's settings name the robot's server, which kbench has started
-            report.session = event.get("session_id") or report.session
-        elif kind == "message" and event.get("role") == "assistant":
-            report.text.append(event.get("content") or "")
-            return []
-        out = self._said(report)
-        if kind == "tool_use":
-            name = event.get("tool_name") or ""
-            report.tools[name.replace("mcp_robot_", "mcp__robot__", 1)] += 1
-            shown = name.removeprefix("mcp_robot_")
-            out.append({"type": "tool", "id": event.get("tool_id"), "name": GEMINI_SHOWN.get(shown, shown),
-                        "input": event.get("parameters") or {}})  # fmt: skip
-        elif kind == "tool_result":
-            failed = event.get("status") == "error"
-            text = (event.get("error") or {}).get("message") if failed else event.get("output")
-            out.append(_result(event.get("tool_id"), [{"type": "text", "text": text or ""}], failed))
-        elif kind == "error" and event.get("severity") == "error":
-            report.error = str(event.get("message"))
+            report.connected = True  # its folder names the robot's server, which is already up
+            report.session = event.get("conversation_id") or report.session
+        elif kind == "step_update":
+            step = event.get("step_update") or {}
+            if step.get("step_type") == "agent_response":
+                report.text.append(step.get("text_delta") or "")
+                return _said(report) if step.get("state") == "DONE" else []
+            if step.get("step_type") == "tool" and step.get("state") in ("DONE", "ERROR"):
+                return _said(report) + self._tool(step, report)
         elif kind == "result":
-            report.finished = event.get("status") == "success"
-            report.error = None if report.finished else str((event.get("error") or {}).get("message") or report.error)
-            stats = event.get("stats") or {}
-            report.total = _tokens([{key: stats.get(key) for key in ("input_tokens", "output_tokens")}])
-        return out
+            out = _said(report)
+            result = event.get("result") or {}
+            report.finished = result.get("status") == "SUCCESS"
+            report.error = None if report.finished else str(result.get("error") or result.get("status"))
+            report.said = result.get("response") or report.said
+            report.turns = result.get("num_turns")
+            usage = result.get("usage") or {}
+            report.total = _tokens([{key: value for key, value in usage.items() if key != "total_tokens"}])
+            return out
+        return []
 
-    def _said(self, report: Report) -> list[dict]:
-        text, report.text = "".join(report.text), []
-        if not text.strip():
-            return []
-        report.said = text
-        return [{"type": "text", "text": text}]
+    def _tool(self, step: dict, report: Report) -> list[dict]:
+        info = step.get("tool_info") or {}
+        name, parameters = info.get("name") or step.get("tool_name") or "", info.get("parameters") or {}
+        number = f"{step.get('conversation_id')}.{step.get('step_index')}"
+        if name == "call_mcp_tool":
+            server, tool = parameters.get("ServerName"), parameters.get("ToolName")
+            report.tools[f"mcp__{server}__{tool}"] += 1
+            shown = {"type": "tool", "id": number, "name": tool if server == "robot" else f"{server}.{tool}",
+                     "input": parameters.get("Arguments") or {}}  # fmt: skip
+        else:
+            report.tools[name] += 1
+            path = {"file_path": parameters["Path"]} if "Path" in parameters else {}
+            shown = {"type": "tool", "id": number, "name": AGY_SHOWN.get(name, name), "input": path}
+        error = info.get("error")
+        text = (error or {}).get("message") if error else info.get("output")
+        return [shown, _result(number, [{"type": "text", "text": str(text or "")}], step.get("state") == "ERROR")]
 
     def forget(self, session: str | None, folder: Path) -> None:
-        """Delete a conversation, which Gemini CLI keeps under its project's name."""
         if session:
-            chats = Path.home() / ".gemini" / "tmp" / folder.name / "chats"
-            for path in chats.glob(f"session-*-{session[:8]}.json*"):
-                path.unlink(missing_ok=True)
+            try:
+                subprocess.run(["agy", "conversations", "clean", "--yes", session], capture_output=True, stdin=subprocess.DEVNULL)
+            except OSError:
+                pass  # no Antigravity to ask
+
+
+def _said(report: Report) -> list[dict]:
+    """A message whose pieces have all come, as the page shows it."""
+    text, report.text = "".join(report.text), []
+    if not text.strip():
+        return []
+    report.said = text
+    return [{"type": "text", "text": text}]
 
 
 def _result(number, parts: list[dict], error: bool) -> dict:

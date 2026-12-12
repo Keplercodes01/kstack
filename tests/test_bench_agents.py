@@ -1,13 +1,12 @@
-"""The Codex and Gemini CLI agents: how each is started, set up and read. Their outputs here
-are copied from what the CLIs print (Codex 0.177, Gemini CLI 0.73); no model is needed."""
+"""The Codex and Antigravity agents: how each is started, set up and read. Their outputs here
+are copied from what the CLIs print (Codex 0.177, Antigravity 1.5.30); no model is needed."""
 
 import json
 import tempfile
 import unittest
-import unittest.mock
 from pathlib import Path
 
-from kbench.agents import ClaudeCode, Codex, Gemini, Report, agent_for
+from kbench.agents import Antigravity, ClaudeCode, Codex, Report, agent_for
 
 URL = "http://127.0.0.1:8766/mcp"
 
@@ -16,7 +15,7 @@ class Choosing(unittest.TestCase):
     def test_the_models_name_picks_its_agent(self):
         self.assertIsInstance(agent_for("claude-opus-5-5"), ClaudeCode)
         self.assertIsInstance(agent_for("gpt-6.3-astra", "low"), Codex)
-        self.assertIsInstance(agent_for("gemini-3.5-flash"), Gemini)
+        self.assertIsInstance(agent_for("gemini-4-hydrogen"), Antigravity)
         with self.assertRaises(ValueError):
             agent_for("llama-9")
 
@@ -82,70 +81,62 @@ class CodexAgent(unittest.TestCase):
         self.assertEqual(report.error, "usage limit reached")
 
 
-class GeminiAgent(unittest.TestCase):
-    def test_its_folder_settings_give_it_only_files_and_the_robot(self):
+class AntigravityAgent(unittest.TestCase):
+    def test_its_folder_gives_it_only_files_and_the_robot(self):
         with tempfile.TemporaryDirectory() as folder:
-            Gemini("gemini-3.5-flash", "low").prepare(Path(folder), URL)
-            settings = json.loads((Path(folder) / ".gemini" / "settings.json").read_text())
-        self.assertEqual(settings["mcpServers"]["robot"]["httpUrl"], URL)
-        self.assertEqual(
-            settings["tools"]["core"],
-            ["read_file", "write_file", "replace", "mcp_robot_instructions", "mcp_robot_body", "mcp_robot_look"],
-        )
-        override = settings["modelConfigs"]["customOverrides"][0]
-        self.assertEqual(override["modelConfig"]["generateContentConfig"]["thinkingConfig"]["thinkingLevel"], "LOW")
+            Antigravity("gemini-4-hydrogen").prepare(Path(folder), URL)
+            servers = json.loads((Path(folder) / ".agents" / "mcp_config.json").read_text())
+            agent = (Path(folder) / ".agents" / "agents" / "kstack.md").read_text()
+        self.assertEqual(servers, {"mcpServers": {"robot": {"serverUrl": URL}}})
+        self.assertIn("tools: [read_file, edit_file, write_file]", agent)
+        self.assertIn("commandExecutionPolicy: off", agent)
 
-    def test_its_command_and_env(self):
-        agent = Gemini("gemini-3.5-flash")
-        command = agent.command("-Wave.", URL, resume="s-1", keep=True)
-        self.assertEqual(command[:2], ["gemini", "--prompt=-Wave."])
-        self.assertEqual(command[-2:], ["--resume", "s-1"])
-        self.assertIn("stream-json", command)
-        self.assertEqual(agent.env()["GEMINI_CLI_TRUST_WORKSPACE"], "true")
+    def test_its_command(self):
+        command = Antigravity("gemini-4-hydrogen", "low").command("-Wave.", URL, resume="c-1", keep=True)
+        self.assertEqual(command[:4], ["agy", "--print=-Wave.", "--agent", "kstack"])
+        self.assertEqual(command[-4:], ["--effort", "low", "--conversation", "c-1"])
+        permissions = json.loads(command[command.index("--settings") + 1])["permissions"]
+        self.assertIn("mcp(robot/*)", permissions["allow"])
+        self.assertEqual(permissions["deny"], ["command(*)"])
 
     def test_reading_its_output(self):
-        agent, report = Gemini("gemini-3.5-flash"), Report()
+        agent, report = Antigravity("gemini-4-hydrogen"), Report()
+        look = {"name": "call_mcp_tool", "parameters": {"Arguments": {"camera": "outside"}, "ServerName": "robot", "ToolName": "look"}}
         events = [
-            {"type": "init", "session_id": "s-1", "model": "gemini-3.5-flash"},
-            {"type": "message", "role": "user", "content": "Squat."},
-            {"type": "message", "role": "assistant", "content": "Squat", "delta": True},
-            {"type": "message", "role": "assistant", "content": "ting.", "delta": True},
-            {"type": "tool_use", "tool_name": "mcp_robot_look", "tool_id": "c1", "parameters": {"since": 2.0}},
-            {"type": "tool_result", "tool_id": "c1", "status": "success", "output": "now 3.0 s."},
-            {"type": "tool_use", "tool_name": "write_file", "tool_id": "c2", "parameters": {"file_path": "motion.traj", "content": "@ 1 head_yaw 10\n"}},
-            {"type": "tool_result", "tool_id": "c2", "status": "error", "error": {"type": "x", "message": "refused"}},
-            {"type": "message", "role": "assistant", "content": "Done.", "delta": True},
-            {"type": "result", "status": "success", "stats": {"total_tokens": 9, "input_tokens": 6, "output_tokens": 3, "cached": 0}},
+            {"event": "init", "conversation_id": "c-1", "init": {"model": "gemini-4-hydrogen", "tools": ["run_command"]}},
+            {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 0, "state": "DONE", "step_type": "user_input"}},
+            {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 1, "state": "ACTIVE", "step_type": "agent_response", "text_delta": "Look"}},
+            {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 1, "state": "DONE", "step_type": "agent_response", "text_delta": "ing."}},
+            {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 2, "state": "ACTIVE", "step_type": "tool", "tool_name": "call_mcp_tool", "tool_info": look}},
+            {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 2, "state": "DONE", "step_type": "tool", "tool_name": "call_mcp_tool", "tool_info": {**look, "output": "now 3.0 s."}}},
+            {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 3, "state": "ERROR", "step_type": "tool", "tool_name": "write_file",
+             "tool_info": {"name": "write_file", "parameters": {"Path": "/a/motion.traj"}, "error": {"type": "TOOL_ERROR", "message": "refused"}}}},
+            {"event": "result", "result": {"conversation_id": "c-1", "status": "SUCCESS", "response": "Done.\n", "num_turns": 1,
+             "usage": {"input_tokens": 6, "output_tokens": 3, "thinking_tokens": 2, "cache_read_tokens": 0, "total_tokens": 11}}},
         ]  # fmt: skip
         shown = [each for event in events for each in agent.read(event, report)]
         self.assertEqual(
             shown,
             [
-                {"type": "text", "text": "Squatting."},
-                {"type": "tool", "id": "c1", "name": "look", "input": {"since": 2.0}},
-                {"type": "result", "id": "c1", "text": "now 3.0 s.", "images": [], "error": False},
-                {"type": "tool", "id": "c2", "name": "Write", "input": {"file_path": "motion.traj", "content": "@ 1 head_yaw 10\n"}},
-                {"type": "result", "id": "c2", "text": "refused", "images": [], "error": True},
-                {"type": "text", "text": "Done."},
+                {"type": "text", "text": "Looking."},
+                {"type": "tool", "id": "c-1.2", "name": "look", "input": {"camera": "outside"}},
+                {"type": "result", "id": "c-1.2", "text": "now 3.0 s.", "images": [], "error": False},
+                {"type": "tool", "id": "c-1.3", "name": "Write", "input": {"file_path": "/a/motion.traj"}},
+                {"type": "result", "id": "c-1.3", "text": "refused", "images": [], "error": True},
             ],
         )
         self.assertTrue(report.connected)
         self.assertTrue(report.finished)
-        self.assertEqual(report.session, "s-1")
-        self.assertEqual(report.said, "Done.")
-        self.assertEqual(report.tokens(), {"input_tokens": 6, "output_tokens": 3})
+        self.assertEqual(report.session, "c-1")
+        self.assertEqual(report.said, "Done.\n")
+        self.assertEqual(report.tokens(), {"input_tokens": 6, "output_tokens": 3, "thinking_tokens": 2, "cache_read_tokens": 0})
         self.assertEqual(report.tools, {"mcp__robot__look": 1, "write_file": 1})
 
-    def test_forgetting_deletes_its_saved_conversation(self):
-        with tempfile.TemporaryDirectory() as home:
-            chats = Path(home) / ".gemini" / "tmp" / "kbench" / "chats"
-            chats.mkdir(parents=True)
-            mine, other = chats / "session-2026-12-13T01-00-abcd1234.jsonl", chats / "session-2026-12-13T01-00-ffff0000.jsonl"
-            mine.touch(), other.touch()
-            with unittest.mock.patch("pathlib.Path.home", return_value=Path(home)):
-                Gemini("gemini-3.5-flash").forget("abcd1234-5678", Path("/x/kbench"))
-            self.assertFalse(mine.exists())
-            self.assertTrue(other.exists())
+    def test_a_failed_run_is_an_error(self):
+        report = Report()
+        Antigravity("gemini-4-hydrogen").read({"event": "result", "result": {"status": "ERROR", "error": "unknown agent"}}, report)
+        self.assertFalse(report.finished)
+        self.assertEqual(report.error, "unknown agent")
 
 
 if __name__ == "__main__":
