@@ -283,7 +283,7 @@ const LOGO = `██╗  ██╗███████╗███████�
 ╚═╝  ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝`;
 const tries = ["Squat down and stand back up.", "Wave with your right hand.", "Walk to the table.", "Kick the football into the goal."];
 const looks = { head: "through its eyes", outside: "from outside" };
-const families = [["claude-opus", "Opus"], ["claude-sonnet", "Sonnet"], ["claude-haiku", "Haiku"], ["claude-fable", "Fable · usage credits"], ["gpt-", "GPT · Codex"], ["gemini-", "Gemini"]];
+const families = [["claude-opus", "Opus"], ["claude-sonnet", "Sonnet"], ["claude-haiku", "Haiku"], ["claude-fable", "Fable · usage credits"], ["gpt-", "GPT · Codex"], ["gemini-", "Gemini · Antigravity"]];
 let efforts = ["low", "medium", "high", "xhigh", "max"], effort = 0, about = {};
 let steps = {}, turn = null, busy = null, asked = null, working = false;
 let count = { asked: 0, acts: 0, looks: 0, edits: 0 };
@@ -376,7 +376,7 @@ function action(e) {
   if (e.name === "body") return step("READ", "its body", e.t);
   if (e.name === "Edit" || e.name === "Write") {
     count.edits++;
-    if (i.old_string == null && i.new_string == null && i.content == null) return step("EDIT", short(i.file_path), e.t);
+    if (i.old_string == null && i.new_string == null && i.content == null) return step(e.name.toUpperCase(), short(i.file_path), e.t);
     const pre = el("pre");
     const mark = (text, sign) => text.replace(/\n$/, "").replace(/^/gm, sign);
     if (e.name === "Edit" && i.old_string) pre.append(el("span", "del", mark(i.old_string, "- ") + "\n"));

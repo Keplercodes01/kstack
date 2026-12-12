@@ -4,7 +4,7 @@
 
 It starts the world and opens the page. The world runs from then on and never
 pauses. Each request on the page goes to the same agent conversation (Claude
-Code, Codex or Gemini CLI, whichever runs the model picked, with your own login,
+Code, Codex or Antigravity, whichever runs the model picked, with your own login,
 launched the way kbench launches it, in its own folder outside the repository),
 so the robot and the agent both remember what came before. Stop interrupts the
 agent; the world runs on. New world is the only reset. Ctrl-C quits.
@@ -56,9 +56,8 @@ MODELS = {
         "gpt-6.3-astra": "GPT-6.3 Astra", "gpt-6.2-sol": "GPT-6.2 Sol", "gpt-6.1-terra": "GPT-6.1 Terra",
         "gpt-6-luna": "GPT-6 Luna",
     },
-    "gemini": {
-        "gemini-3.1-pro-preview": "Gemini 3.1 Pro", "gemini-3.8-flash": "Gemini 3.8 Flash",
-        "gemini-3.5-flash": "Gemini 3.5 Flash", "gemini-2.5-pro": "Gemini 2.5 Pro",
+    "agy": {
+        "gemini-4-neon": "Gemini 4 Neon", "gemini-4-carbon": "Gemini 4 Carbon", "gemini-4-hydrogen": "Gemini 4 Hydrogen",
     },
 }  # fmt: skip
 NAMES = {model: name for family in MODELS.values() for model, name in family.items()}
@@ -195,7 +194,7 @@ class Agent:
 
 
 class TurnAgent:
-    """Codex or Gemini CLI: one run per request, each going on with the same session. Requests
+    """Codex or Antigravity: one run per request, each going on with the same session. Requests
     sent while one runs wait their turn. Going on with another model or effort means a new
     TurnAgent resuming the same session."""
 
@@ -496,7 +495,7 @@ def main() -> int:
     args = parser.parse_args()
     models = installed()
     if not models:
-        parser.error("no agent CLI found: install Claude Code (claude), Codex (codex) or Gemini CLI (gemini)")
+        parser.error("no agent CLI found: install Claude Code (claude), Codex (codex) or Antigravity (agy)")
     if args.model and args.model not in models:
         parser.error(f"{args.model} runs in an agent CLI that is not installed")
     # Ctrl-C quits, even when started from a shell that ignores it, and the agent's own

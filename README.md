@@ -58,7 +58,7 @@ It needs at least one agent CLI, installed and signed in with your own subscript
 |---|---|---|
 | [Claude Code](https://claude.com/claude-code) | Claude (Opus, Sonnet, Haiku, Fable) | `claude` |
 | [Codex](https://github.com/openai/codex) | GPT, with a ChatGPT plan | `npm i -g @openai/codex`, then `codex login` |
-| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | Gemini, with a Google account | `npm i -g @google/gemini-cli`, then run `gemini` once |
+| [Antigravity](https://antigravity.google/docs/getting-started/) | Gemini, with a Google account | `curl -fsSL https://antigravity.google/cli/install.sh \| bash`, then `agy login` |
 
 The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's three tools plus reading and editing files in that folder and no shell, as in the benchmark.
 
@@ -85,10 +85,10 @@ Then point an agent at `http://127.0.0.1:8765/mcp` from its own folder, outside 
 
 and run `claude` there. Turn on auto-accept for edits: the world keeps moving while a save waits for approval.
 
-Codex and Gemini CLI connect the same way. For Codex, add the server once with `codex mcp add robot --url http://127.0.0.1:8765/mcp`; for Gemini CLI, put this in the folder's `.gemini/settings.json`:
+Codex and Antigravity connect the same way. For Codex, add the server once with `codex mcp add robot --url http://127.0.0.1:8765/mcp`; for Antigravity, put this in the folder's `.agents/mcp_config.json` and run `agy --mode accept-edits`:
 
 ```json
-{ "mcpServers": { "robot": { "httpUrl": "http://127.0.0.1:8765/mcp" } } }
+{ "mcpServers": { "robot": { "serverUrl": "http://127.0.0.1:8765/mcp" } } }
 ```
 
 Either way, let it edit files without asking, for the same reason. Started by hand, every CLI keeps its shell and its other tools; the console and the benchmark take those away.
@@ -127,9 +127,9 @@ kbench runs a task with a model and judges it from the sim's true state, which t
 .venv/bin/python -m kbench trial push_cube --model claude-opus-5-5 [--effort high] [--limit S] [--keep]
 ```
 
-The model's name picks its agent, which must be installed and signed in as for the console: `claude-*` runs in Claude Code, `gpt-*` in Codex (for example `gpt-6.3-astra`), `gemini-*` in Gemini CLI (for example `gemini-3.5-flash`).
+The model's name picks its agent, which must be installed and signed in as for the console: `claude-*` runs in Claude Code, `gpt-*` in Codex (for example `gpt-6.3-astra`), `gemini-*` in Antigravity (for example `gemini-4-hydrogen`).
 
-A trial starts a fresh world, then runs the agent (`claude -p`, `codex exec` or `gemini -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's three tools plus reading and editing files inside that folder. It gets no shell, none of your own settings for its CLI and no memory, so it works out its kinematics on the fly. One difference remains: Codex's models call every tool from inside a JavaScript sandbox (no files, no network), so a Codex agent can compute with code, where the others can't; it also has no tool to read a file, only to patch one. Gemini's effort sets the thinking level of Gemini 3 models (`xhigh` and `max` are its highest, `high`). Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
+A trial starts a fresh world, then runs the agent (`claude -p`, `codex exec` or `agy -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's three tools plus reading and editing files inside that folder. It gets no shell, none of your own settings for its CLI and no memory, so it works out its kinematics on the fly. One difference remains: Codex's models call every tool from inside a JavaScript sandbox (no files, no network), so a Codex agent can compute with code, where the others can't; it also has no tool to read a file, only to patch one. Antigravity shows its agent the robot's tools by name only, so the agent may also read the tools' descriptions from Antigravity's own data folder; it keeps a task list too. Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
 
 Each trial adds one line to `results/<date>.jsonl` with:
 - the outcome: passed, failed, or void (the agent broke, or the sim fell behind real time)
