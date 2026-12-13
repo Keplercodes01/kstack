@@ -7,4 +7,4 @@ kstack and changes nothing in it; the harness itself never scores.
 
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]  # the repository: scenes/, results/
+ROOT = Path(__file__).resolve().parents[1]  # the repository: results/

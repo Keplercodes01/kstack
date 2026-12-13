@@ -46,11 +46,19 @@ The agent reaches the robot only through an MCP server over HTTP:
 
 ![The kstack console: the agent's conversation on the left, the live world on the right](docs/console.png)
 
-The easiest way to drive the robot. One command starts the world and opens a page in your browser, where you prompt the agent and watch it work:
+The easiest way to drive the robot. Install the `kstack` command once (with [uv](https://docs.astral.sh/uv/); `pip install git+…` works too):
 
 ```
-.venv/bin/python -m console [--scene <scene.xml>] [--body full|upper] [--host 0.0.0.0]
+uv tool install git+https://github.com/Keplercodes01/kstack
 ```
+
+Then, from any folder, `kstack` starts the world and opens a page in your browser, where you prompt the agent and watch it work:
+
+```
+kstack [--scene <scene.xml>] [--body full|upper] [--host 0.0.0.0]
+```
+
+`uv tool upgrade kstack` brings it up to date. In a clone, `.venv/bin/python -m console` does the same.
 
 It needs at least one agent CLI, installed and signed in with your own subscription; the page offers the models of each one it finds:
 
