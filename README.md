@@ -6,6 +6,36 @@ An LLM controls a humanoid robot the way it writes code. It predicts joint angle
 
 The bet is the **scaling hypothesis**. General models can already do some of this without training, and it should get better with model capability and training, the way coding agents did. kstack is the harness that tests it, so it stays thin and holds no model-specific logic.
 
+## Install
+
+In the Terminal, once:
+
+1. Install [uv](https://docs.astral.sh/uv/), which installs kstack and the Python it needs, then open a new Terminal window:
+
+   ```
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+2. Install kstack:
+
+   ```
+   uv tool install git+https://github.com/Keplercodes01/kstack
+   ```
+
+3. Install at least one agent and sign in with your own subscription. kstack offers the models of every agent it finds:
+
+   | Agent | Models | Install, then sign in |
+   |---|---|---|
+   | [Claude Code](https://claude.com/claude-code) | Claude (Opus, Sonnet, Haiku, Fable) | `curl -fsSL https://claude.ai/install.sh \| bash`, then `claude` |
+   | [Codex](https://github.com/openai/codex) | GPT, with a ChatGPT plan | `npm i -g @openai/codex`, then `codex login` |
+   | [Antigravity](https://antigravity.google/docs/getting-started/) | Gemini, with a Google account | `curl -fsSL https://antigravity.google/cli/install.sh \| bash`, then `agy login` |
+
+4. Run `kstack`. The world starts and the [console](#console) opens in your browser.
+
+On a Mac, that first run also adds kstack to your Applications folder. From then on, open it like any other app, from Launchpad, Spotlight or the Dock; quitting it stops the world.
+
+`uv tool upgrade kstack` updates it. `uv tool uninstall kstack` removes it; then drag kstack from Applications to the Bin.
+
 ## How it works
 
 - **Body.** A Unitree H2 Plus humanoid with Sharpa Wave five-finger hands, simulated in MuJoCo. Unitree's URDF is loaded untouched and edited in memory. Each joint gets a motor with the same law as the real H2's: torque = stiffness × (target − angle) − damping × speed + torque, capped at the rated torque. `--body full` (the default, 75 joints) stands on its own and can fall; `--body upper` (63 joints) pins the pelvis.
@@ -46,29 +76,13 @@ The agent reaches the robot only through an MCP server over HTTP:
 
 ![The kstack console: the agent's conversation on the left, the live world on the right](docs/console.png)
 
-The easiest way to drive the robot. Install the `kstack` command once (with [uv](https://docs.astral.sh/uv/); `pip install git+…` works too):
-
-```
-uv tool install git+https://github.com/Keplercodes01/kstack
-```
-
-Then, from any folder, `kstack` starts the world and opens a page in your browser, where you prompt the agent and watch it work:
+The easiest way to drive the robot (see [Install](#install)). `kstack`, or the kstack app on a Mac, starts the world and opens a page in your browser, where you prompt the agent and watch it work:
 
 ```
 kstack [--scene <scene.xml>] [--body full|upper] [--host 0.0.0.0]
 ```
 
-On a Mac, the first run also puts a kstack app in your Applications folder, so from then on you can open kstack like any other app, from Launchpad, Spotlight or the Dock. Quitting the app quits the world.
-
-`uv tool upgrade kstack` brings it up to date; `uv tool uninstall kstack` removes it (then drag the app to the Bin). In a clone, `.venv/bin/python -m console` starts the console without making the app.
-
-It needs at least one agent CLI, installed and signed in with your own subscription; the page offers the models of each one it finds:
-
-| Agent | Models | Install, then sign in |
-|---|---|---|
-| [Claude Code](https://claude.com/claude-code) | Claude (Opus, Sonnet, Haiku, Fable) | `claude` |
-| [Codex](https://github.com/openai/codex) | GPT, with a ChatGPT plan | `npm i -g @openai/codex`, then `codex login` |
-| [Antigravity](https://antigravity.google/docs/getting-started/) | Gemini, with a Google account | `curl -fsSL https://antigravity.google/cli/install.sh \| bash`, then `agy login` |
+In a clone, `.venv/bin/python -m console` does the same, without making the app.
 
 The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's three tools plus reading and editing files in that folder and no shell, as in the benchmark.
 
