@@ -64,6 +64,9 @@ NAMES = {model: name for family in MODELS.values() for model, name in family.ite
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
+BODIES = {"full": "Full body · 75 joints", "upper": "Upper body · 63 joints"}  # Unitree H2 Plus, either way
+
+
 def installed() -> dict[str, str]:
     """The models whose agent CLI is on this computer, by id, with their names."""
     return {model: name for cli, family in MODELS.items() if shutil.which(cli) for model, name in family.items()}
@@ -366,6 +369,8 @@ class Console:
             elif command == "stop" and self.agent:
                 self.agent.interrupt()
             elif command == "new":
+                if args[0]:
+                    self.full = args[0] == "full"
                 self.new_world()
 
     def _end_agent(self, running: bool = False) -> None:
@@ -411,21 +416,31 @@ def handler(console: Console, about: dict):
         def do_POST(self):
             path = self.path.split("?")[0]
             if path == "/prompt":
-                try:
-                    length = int(self.headers.get("Content-Length", 0))
-                    asked = json.loads(self.rfile.read(length) or b"{}")
-                except ValueError:
-                    asked = {}
+                asked = self._asked()
                 prompt = str(asked.get("prompt", "")).strip()
                 model, effort = asked.get("model", about["model"]), asked.get("effort", about["effort"])
                 if not prompt or model not in about["models"] or effort not in EFFORTS:
                     return self._send(400, "text/plain", b"empty request, or an unknown model or effort")
                 console.commands.put(("prompt", prompt, agent_for(model, effort)))
-            elif path in ("/stop", "/new"):
-                console.commands.put((path[1:],))
+            elif path == "/stop":
+                console.commands.put(("stop",))
+            elif path == "/new":
+                body = self._asked().get("body")
+                if body is not None and body not in BODIES:
+                    return self._send(400, "text/plain", b"unknown body")
+                if body:
+                    about["body"] = body  # what the page shows with the new world
+                console.commands.put(("new", body))
             else:
                 return self._send(404, "text/plain", b"not found")
             self._send(202, "text/plain", b"ok")
+
+        def _asked(self) -> dict:
+            try:
+                asked = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            except ValueError:
+                return {}
+            return asked if isinstance(asked, dict) else {}
 
         def _send(self, code: int, kind: str, body: bytes) -> None:
             self.send_response(code)
@@ -486,7 +501,7 @@ def handler(console: Console, about: dict):
 def main() -> int:
     parser = argparse.ArgumentParser(prog="console")
     parser.add_argument("--scene", type=Path, default=ROOT / "scenes" / "primary.xml")
-    parser.add_argument("--body", choices=["full", "upper"], default="full")
+    parser.add_argument("--body", choices=BODIES, default="full", help="the first world's body; the page can change it")
     parser.add_argument("--model", choices=sorted(NAMES), help="the page's first choice (default: the newest one installed)")
     parser.add_argument("--effort", choices=EFFORTS, default="low", help="the page's first choice")
     parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets others on the network open the page")
@@ -505,7 +520,7 @@ def main() -> int:
     console = Console(args.scene, args.body == "full", FOLDER)
     about = {
         "scene": console.scene.name, "body": args.body, "model": args.model or next(iter(models)),
-        "effort": args.effort, "models": models, "efforts": EFFORTS,
+        "effort": args.effort, "models": models, "efforts": EFFORTS, "bodies": BODIES,
     }  # fmt: skip
     server = ThreadingHTTPServer((args.host, args.port), handler(console, about))
     server.daemon_threads = True

@@ -16,7 +16,7 @@
   --glow: 0 0 6px rgb(41 224 255 / 0.55), 0 0 18px rgb(41 224 255 / 0.25);
   --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   --hud: "Orbitron", "JetBrains Mono", sans-serif;
-  --split: 50%;
+  --split: 50%; --screen: 64%; --cards: 56%;
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body { height: 100%; margin: 0; }
@@ -60,13 +60,13 @@ button { border: 0; background: none; }
 
 /* header */
 header { display: flex; align-items: center; gap: 18px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: rgb(2 6 11 / 0.85); flex-wrap: wrap; }
-.brand { font: 700 18px var(--mono); color: var(--neon); text-shadow: var(--glow); }
+.brand { font: 700 18px var(--mono); color: var(--red); text-shadow: 0 0 6px rgb(255 59 59 / 0.6), 0 0 18px rgb(255 59 59 / 0.3); }
 .telemetry { display: flex; gap: 16px; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
 .telemetry span b { color: var(--ink); font-weight: 500; }
-.telemetry .sep { color: var(--faint); }
+header .ctl { font-size: 12px; }
 #new {
   margin-left: auto; padding: 8px 16px; font: 600 12.5px var(--mono); letter-spacing: 0.08em; color: #1a0505;
-  background: linear-gradient(100deg, var(--red), #ff6a2e 55%, var(--gold));
+  background: var(--red);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
   box-shadow: 0 0 18px rgb(255 59 59 / 0.45);
 }
@@ -78,9 +78,12 @@ main { display: grid; grid-template-columns: var(--split) 10px minmax(0, 1fr); m
 .bar-title { display: flex; align-items: center; gap: 10px; font-size: 11.5px; letter-spacing: 0.12em; color: var(--neon); text-shadow: var(--glow); padding: 0 2px 8px; white-space: nowrap; }
 .bar-title::after { content: ""; flex: 1; height: 1px; background: repeating-linear-gradient(90deg, var(--line2) 0 6px, transparent 6px 10px); }
 .bar-title i { font-style: normal; color: var(--faint); text-shadow: none; }
-#split { cursor: col-resize; display: grid; place-items: center; touch-action: none; }
-#split::before { content: ""; width: 2px; height: 64px; background: repeating-linear-gradient(var(--neon) 0 3px, transparent 3px 7px); opacity: 0.45; box-shadow: var(--glow); }
-#split:hover::before, #split.drag::before { opacity: 1; height: 120px; }
+.split { cursor: col-resize; display: grid; place-items: center; touch-action: none; }
+.split::before { content: ""; width: 2px; height: 64px; background: repeating-linear-gradient(var(--neon) 0 3px, transparent 3px 7px); opacity: 0.45; box-shadow: var(--glow); }
+.split:hover::before, .split.drag::before { opacity: 1; height: 120px; }
+.split.rows { cursor: row-resize; }
+.split.rows::before { width: 64px; height: 2px; background: repeating-linear-gradient(90deg, var(--neon) 0 3px, transparent 3px 7px); }
+.split.rows:hover::before, .split.rows.drag::before { width: 120px; height: 2px; }
 
 /* chat */
 #log { flex: 1; overflow-y: auto; padding: 18px 18px 8px; }
@@ -127,9 +130,7 @@ pre .add { color: var(--add); } pre .del { color: var(--del); }
 
 #hello { padding-top: 6vh; }
 #hello pre.logo { background: none; border: 0; padding: 0; max-height: none; overflow: hidden; color: var(--neon); text-shadow: var(--glow); font-size: clamp(6px, 1.25vw, 12.5px); line-height: 1.05; white-space: pre; }
-#hello .boot { color: var(--dim); font-size: 12.5px; margin: 16px 0 4px; }
-#hello .boot b { color: var(--add); font-weight: 500; }
-#hello h1 { font: 600 20px var(--hud); letter-spacing: 0.06em; color: #fff; margin: 14px 0 14px; }
+#hello h1 { font: 600 20px var(--hud); letter-spacing: 0.06em; color: #fff; margin: 24px 0 14px; }
 .tries { display: grid; gap: 6px; }
 .tries button { text-align: left; padding: 8px 12px; border: 1px solid var(--line); background: rgb(41 224 255 / 0.03); color: var(--ink); font-size: 13.5px; }
 .tries button span { color: var(--gold); margin-right: 10px; }
@@ -162,24 +163,22 @@ optgroup, option { background: #061220; color: var(--ink); }
 #send { padding: 6px 14px; background: var(--neon); color: #001018; font-weight: 700; letter-spacing: 0.08em; font-size: 12px; box-shadow: 0 0 14px rgb(41 224 255 / 0.5);
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
 #send:disabled { opacity: 0.3; cursor: default; box-shadow: none; }
-.hint { color: var(--faint); font-size: 11px; padding: 6px 2px 0; letter-spacing: 0.04em; }
 
 /* world */
-#world .scroll { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding-right: 2px; }
-#screen { position: relative; aspect-ratio: 16 / 9; flex: none; padding: 6px; }
+#world .scroll { flex: 1; min-height: 0; display: grid; grid-template-rows: var(--screen) 12px minmax(0, 1fr); }
+#screen { position: relative; min-height: 0; padding: 6px; }
 #screen img { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
 #screen .scan { position: absolute; inset: 6px; pointer-events: none; background: repeating-linear-gradient(transparent 0 3px, rgb(41 224 255 / 0.035) 3px 4px); }
 .hud { position: absolute; font-size: 12px; padding: 3px 9px; background: rgb(2 8 14 / 0.72); border: 1px solid var(--line2); letter-spacing: 0.06em; }
 #clock { top: 16px; left: 16px; color: var(--neon); text-shadow: var(--glow); font-weight: 700; font-size: 14px; }
 #live { top: 16px; right: 16px; color: var(--ink); display: flex; align-items: center; gap: 7px; }
 #live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); animation: blink 1.6s steps(1) infinite; }
-#cam { bottom: 16px; left: 16px; color: var(--dim); }
 #agentHud { bottom: 16px; right: 16px; color: var(--dim); }
 #agentHud.on { color: #001018; background: var(--neon); border-color: var(--neon); box-shadow: var(--glow); }
-.cards { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; }
-.card { padding: 12px 14px; }
+.cards { display: grid; grid-template-columns: var(--cards) 12px minmax(0, 1fr); min-height: 0; }
+.card { padding: 12px 14px; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .card .bar-title { padding-bottom: 10px; }
-#seen img { width: 100%; display: block; cursor: zoom-in; border: 1px solid var(--line2); }
+#seen img { flex: 1; min-height: 0; width: 100%; object-fit: contain; object-position: left top; display: block; cursor: zoom-in; }
 #seen .none, .stats { color: var(--faint); font-size: 12.5px; }
 .stats { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 0; }
 .stats dt { color: var(--faint); letter-spacing: 0.06em; }
@@ -194,7 +193,9 @@ optgroup, option { background: #061220; color: var(--ink); }
 @media (max-width: 1000px) {
   body { display: block; overflow: auto; }
   main { display: flex; flex-direction: column-reverse; gap: 14px; }
-  #split { display: none; }
+  .split { display: none; }
+  #world .scroll { display: block; }
+  #screen { aspect-ratio: 16 / 9; }
   #log { overflow: visible; }
   #dock { position: sticky; bottom: 0; background: var(--bg); }
   .cards { display: none; }
@@ -205,17 +206,13 @@ optgroup, option { background: #061220; color: var(--ink); }
 <body>
 <header>
   <div class="brand">kstack</div>
-  <div class="telemetry">
-    <span>WORLD <b id="tWorld">—</b></span><span class="sep">│</span>
-    <span>BODY <b id="tBody">—</b></span><span class="sep">│</span>
-    <span>T+ <b id="tClock">0.0 s</b></span><span class="sep">│</span>
-    <span>AGENT <b id="tAgent">IDLE</b></span>
-  </div>
+  <div class="telemetry"><span>WORLD <b id="tWorld">—</b></span></div>
+  <label class="ctl">BODY <select id="body" aria-label="Body"></select></label>
   <button id="new" title="A fresh world and a fresh agent">⟲ NEW WORLD</button>
 </header>
 <main>
   <section class="pane" id="chat">
-    <div class="bar-title">[ COMMS ] <i>agent link</i></div>
+    <div class="bar-title">[ COMMS ]</div>
     <div id="log" class="frame"><div class="col" id="col"></div></div>
     <div id="dock">
       <div class="col">
@@ -234,32 +231,30 @@ optgroup, option { background: #061220; color: var(--ink); }
             </div>
           </div>
         </div>
-        <div class="hint">enter: send · shift+enter: new line · follow-ups go to the same agent, in the same world · the world never pauses</div>
       </div>
     </div>
   </section>
-  <div id="split" role="separator" aria-orientation="vertical" aria-label="Resize panels" tabindex="0" title="Drag to resize; double-click to reset"></div>
+  <div id="split" class="split" role="separator" aria-orientation="vertical" aria-label="Resize chat and world" tabindex="0" title="Drag to resize; double-click to reset"></div>
   <section class="pane" id="world">
-    <div class="bar-title">[ WORLD ] <i>live feed</i></div>
+    <div class="bar-title">[ WORLD ]</div>
     <div class="scroll">
       <div id="screen" class="frame">
         <img id="video" alt="The robot in its world, live">
         <div class="scan"></div>
         <div class="hud" id="clock">T+ 0.0 s</div>
         <div class="hud" id="live">LIVE</div>
-        <div class="hud" id="cam">CAM // FOLLOW</div>
         <div class="hud" id="agentHud">AGENT IDLE</div>
       </div>
+      <div id="splitScreen" class="split rows" role="separator" aria-orientation="horizontal" aria-label="Resize camera and cards" tabindex="0" title="Drag to resize; double-click to reset"></div>
       <div class="cards">
         <div class="card frame" id="seen">
           <div class="bar-title">[ AGENT OPTICS ] <i id="seenWhen"></i></div>
-          <div class="none">no looks yet. what the agent sees shows up here.</div>
+          <div class="none">no looks yet</div>
         </div>
+        <div id="splitCards" class="split" role="separator" aria-orientation="vertical" aria-label="Resize optics and status" tabindex="0" title="Drag to resize; double-click to reset"></div>
         <div class="card frame">
           <div class="bar-title">[ STATUS ]</div>
           <dl class="stats">
-            <dt>AGENT</dt><dd id="sAgent">idle</dd>
-            <dt>QUEUED</dt><dd id="sQueued">0</dd>
             <dt>REQUESTS</dt><dd id="sAsked">0</dd>
             <dt>ACTIONS</dt><dd id="sActs">0</dd>
             <dt>LOOKS</dt><dd id="sLooks">0</dd>
@@ -274,7 +269,7 @@ optgroup, option { background: #061220; color: var(--ink); }
 <script>
 {
 const $ = (id) => document.getElementById(id);
-const log = $("log"), col = $("col"), prompt = $("prompt"), send = $("send"), model = $("model"), effortBar = $("effort");
+const log = $("log"), col = $("col"), prompt = $("prompt"), send = $("send"), model = $("model"), effortBar = $("effort"), bodyPick = $("body");
 const LOGO = `██╗  ██╗███████╗████████╗ █████╗  ██████╗██╗  ██╗
 ██║ ██╔╝██╔════╝╚══██╔══╝██╔══██╗██╔════╝██║ ██╔╝
 █████╔╝ ███████╗   ██║   ███████║██║     █████╔╝
@@ -307,10 +302,10 @@ function markdown(text) {
   }).join("");
 }
 
-function keep() {
-  const near = log.scrollHeight - log.scrollTop - log.clientHeight < 160;
-  return () => { if (near) log.scrollTop = log.scrollHeight; };
-}
+/* the chat follows what comes in, pictures included, until you scroll up; back at the bottom, it follows again */
+let follow = true;
+log.addEventListener("scroll", () => { follow = log.scrollHeight - log.scrollTop - log.clientHeight < 80; });
+new ResizeObserver(() => { if (follow) log.scrollTop = log.scrollHeight; }).observe(col);
 
 function tally() {
   $("sAsked").textContent = count.asked; $("sActs").textContent = count.acts;
@@ -320,10 +315,6 @@ function tally() {
 function hello() {
   const box = el("div");
   box.id = "hello";
-  const boot = el("div", "boot");
-  boot.innerHTML = `<b>●</b> SYSTEMS ONLINE · world <b></b> · body <b></b> · agent standing by`;
-  boot.querySelectorAll("b")[1].textContent = about.scene || "…";
-  boot.querySelectorAll("b")[2].textContent = about.body || "…";
   const h = el("h1", "", "AWAITING ORDERS ");
   h.append(el("span", "cursor"));
   const list = el("div", "tries");
@@ -333,16 +324,14 @@ function hello() {
     b.onclick = () => { prompt.value = text; grow(); prompt.focus(); };
     list.append(b);
   });
-  box.append(el("pre", "logo", LOGO), boot, h, list);
+  box.append(el("pre", "logo", LOGO), h, list);
   col.replaceChildren(box);
 }
 
 function inTurn(node) {
-  const done = keep();
   $("hello")?.remove();
   if (!turn) { turn = el("div", "turn"); turn.append(el("div", "tag", "◆ AGENT")); col.append(turn); }
   if (busy && busy.parentNode === turn) turn.insertBefore(node, busy); else turn.append(node);
-  done();
   return node;
 }
 
@@ -402,7 +391,7 @@ function result(e) {
     shots.append(img);
   }
   const s = steps[e.id];
-  if (s) { const done = keep(); s.append(shots); done(); } else inTurn(shots);
+  if (s) s.append(shots); else inTurn(shots);
   const card = $("seen"), last = el("img");
   last.src = shots.lastChild.src;
   last.onclick = () => zoom(last.src);
@@ -414,12 +403,8 @@ function result(e) {
 
 function status(agent, queued) {
   working = agent === "working";
-  $("tAgent").textContent = working ? "WORKING" : "IDLE";
   $("agentHud").textContent = working ? "AGENT WORKING" : "AGENT IDLE";
   $("agentHud").classList.toggle("on", working);
-  $("sAgent").textContent = working ? "working" : "idle";
-  $("sAgent").classList.toggle("hot", working);
-  $("sQueued").textContent = queued || 0;
   $("box").classList.toggle("working", working);
   $("queued").textContent = queued ? `${queued} QUEUED` : "";
   send.textContent = working ? "QUEUE ⏎" : "EXECUTE ⏎";
@@ -431,27 +416,27 @@ function show(e) {
   switch (e.type) {
     case "world":
       about = e; steps = {}; turn = null; busy = null; count = { asked: 0, acts: 0, looks: 0, edits: 0 }; tally();
-      $("tWorld").textContent = e.scene; $("tBody").textContent = e.body;
+      $("tWorld").textContent = e.scene;
       hello();
       if (!model.options.length) setup(e);
+      bodyPick.value = e.body;
       $("seen").querySelector("img")?.remove();
-      if (!$("seen").querySelector(".none")) $("seen").append(el("div", "none", "no looks yet. what the agent sees shows up here."));
+      if (!$("seen").querySelector(".none")) $("seen").append(el("div", "none", "no looks yet"));
       $("seenWhen").textContent = "";
       break;
     case "clock":
-      if (e.t != null) { $("clock").textContent = "T+ " + stamp(e.t); $("tClock").textContent = stamp(e.t); }
+      if (e.t != null) $("clock").textContent = "T+ " + stamp(e.t);
       status(e.agent, e.queued);
       break;
     case "prompt": {
-      const done = keep();
       $("hello")?.remove();
       count.asked++;
+      follow = true;  // your own request: back to the bottom
       const you = el("div", "you");
       you.append(el("div", "tag", "YOU ▸"), el("div", "bubble", e.text), el("div", "meta", `${e.model} · ${e.effort} effort · T+ ${stamp(e.t)}`));
       col.append(you);
       busy?.remove(); busy = null;
       turn = null; asked = e.t;
-      done();
       break;
     }
     case "text": { const p = el("div", "say"); p.innerHTML = markdown(e.text); inTurn(p); break; }
@@ -475,6 +460,10 @@ function show(e) {
 }
 
 function setup(e) {
+  const robot = document.createElement("optgroup");
+  robot.label = "Unitree H2 Plus";
+  for (const [id, name] of Object.entries(e.bodies)) robot.append(new Option(name, id));
+  bodyPick.append(robot);
   efforts = e.efforts;
   for (const [key, label] of families) {
     const group = document.createElement("optgroup");
@@ -528,27 +517,33 @@ function video() {
   v.src = "/video?" + Date.now();
 }
 
-/* the divider */
-const main = document.querySelector("main"), split = $("split");
-const setSplit = (pct) => {
-  pct = Math.max(25, Math.min(75, pct));
-  document.documentElement.style.setProperty("--split", pct + "%");
-  localStorage.kstackSplit = pct;
-};
-if (localStorage.kstackSplit) setSplit(+localStorage.kstackSplit);
-split.onpointerdown = (e) => {
-  split.setPointerCapture(e.pointerId);
-  split.classList.add("drag");
-  const box = main.getBoundingClientRect();
-  split.onpointermove = (m) => setSplit(((m.clientX - box.left) / box.width) * 100);
-  split.onpointerup = () => { split.onpointermove = null; split.classList.remove("drag"); };
-};
-split.ondblclick = () => setSplit(50);
-split.onkeydown = (e) => {
-  const now = +(localStorage.kstackSplit || 50);
-  if (e.key === "ArrowLeft") setSplit(now - 2);
-  if (e.key === "ArrowRight") setSplit(now + 2);
-};
+/* the dividers: each one sets a share of its area, kept for next time */
+function divider(handle, area, name, rows, normal, lo = 20, hi = 80) {
+  const key = "kstack" + name[0].toUpperCase() + name.slice(1);
+  let now = normal;
+  const set = (pct) => {
+    now = Math.max(lo, Math.min(hi, pct));
+    document.documentElement.style.setProperty("--" + name, now + "%");
+    localStorage[key] = now;
+  };
+  if (localStorage[key]) set(+localStorage[key]);
+  handle.onpointerdown = (e) => {
+    handle.setPointerCapture(e.pointerId);
+    handle.classList.add("drag");
+    const box = area.getBoundingClientRect();
+    handle.onpointermove = (m) => set(rows ? ((m.clientY - box.top) / box.height) * 100 : ((m.clientX - box.left) / box.width) * 100);
+    handle.onpointerup = () => { handle.onpointermove = null; handle.classList.remove("drag"); };
+  };
+  handle.ondblclick = () => set(normal);
+  handle.onkeydown = (e) => {
+    const back = rows ? "ArrowUp" : "ArrowLeft", on = rows ? "ArrowDown" : "ArrowRight";
+    if (e.key === back) { e.preventDefault(); set(now - 2); }
+    if (e.key === on) { e.preventDefault(); set(now + 2); }
+  };
+}
+divider($("split"), document.querySelector("main"), "split", false, 50, 25, 75);
+divider($("splitScreen"), document.querySelector("#world .scroll"), "screen", true, 64, 15, 90);
+divider($("splitCards"), document.querySelector(".cards"), "cards", false, 56);
 
 effortBar.onkeydown = (e) => {
   if (e.key === "ArrowLeft" || e.key === "ArrowDown") { e.preventDefault(); setEffort(effort - 1); }
@@ -558,8 +553,11 @@ send.onclick = submit;
 $("stop").onclick = () => fetch("/stop", { method: "POST" });
 $("new").onclick = () => {
   if (!confirm("Start a new world? The robot and the agent's conversation both start over.")) return;
-  $("tAgent").textContent = "REBUILDING";
   fetch("/new", { method: "POST" });
+};
+bodyPick.onchange = () => {
+  if (!confirm("Start a new world with this body? The robot and the agent's conversation both start over.")) { bodyPick.value = about.body; return; }
+  fetch("/new", { method: "POST", body: JSON.stringify({ body: bodyPick.value }) });
 };
 $("zoom").onclick = () => $("zoom").classList.remove("on");
 model.onchange = () => { localStorage.kstackModel = model.value; };
