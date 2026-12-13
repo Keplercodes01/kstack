@@ -1,6 +1,6 @@
 """The console: one world, one agent conversation, watched and prompted from a browser.
 
-    .venv/bin/python -m console [--scene scenes/primary.xml] [--model claude-opus-5-5] [--effort low]
+    kstack [--scene <scene.xml>] [--model claude-opus-5-5] [--effort low]
 
 It starts the world and opens the page. The world runs from then on and never
 pauses. Each request on the page goes to the same agent conversation (Claude
@@ -28,6 +28,7 @@ from pathlib import Path
 
 from kbench.agents import ClaudeCode, Report, agent_for
 from kbench.run import HOST, STOP_GRACE, _empty, _free_port, _stop, _tail, _wait_for
+from kstack import DATA
 from kstack.body import load_body
 from kstack.scenes import load_scene
 from kstack.server import build_server, start_in_background
@@ -36,7 +37,6 @@ from kstack.world import World
 
 from .video import Video
 
-ROOT = Path(__file__).resolve().parents[1]
 PAGE = Path(__file__).with_name("page.html")
 FOLDER = Path.home() / "dev" / "kstack-agents" / "console"  # the agent's folder, emptied for every new world
 DEFAULT_PORT = 8700
@@ -499,8 +499,8 @@ def handler(console: Console, about: dict):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="console")
-    parser.add_argument("--scene", type=Path, default=ROOT / "scenes" / "primary.xml")
+    parser = argparse.ArgumentParser(prog="kstack")
+    parser.add_argument("--scene", type=Path, default=DATA / "scenes" / "primary.xml")
     parser.add_argument("--body", choices=BODIES, default="full", help="the first world's body; the page can change it")
     parser.add_argument("--model", choices=sorted(NAMES), help="the page's first choice (default: the newest one installed)")
     parser.add_argument("--effort", choices=EFFORTS, default="low", help="the page's first choice")
@@ -526,7 +526,7 @@ def main() -> int:
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="page", daemon=True).start()
     url = f"http://127.0.0.1:{args.port}"
-    print(f"console  {url}   (Ctrl-C to quit)", flush=True)
+    print(f"kstack  {url}   (Ctrl-C to quit)", flush=True)
     if not args.no_open:
         webbrowser.open(url)
     try:

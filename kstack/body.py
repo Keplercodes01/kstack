@@ -20,7 +20,9 @@ from typing import Callable
 import mujoco
 import numpy as np
 
-MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "unitree_h2_plus"
+from . import DATA
+
+MODEL_DIR = DATA / "models" / "unitree_h2_plus"
 MODEL_PATH = MODEL_DIR / "H2_Plus.urdf"
 
 LEG_PARTS = ("hip", "knee", "ankle")

@@ -9,13 +9,12 @@ from dataclasses import dataclass
 from typing import Callable
 
 import numpy as np
+from kstack import DATA
 from kstack.body import FOOT
 from kstack.scenes import PREFIX
 from kstack.world import World
 
-from . import ROOT
-
-SCENE = ROOT / "scenes" / "primary.xml"
+SCENE = DATA / "scenes" / "primary.xml"
 RESTING = 0.01  # metres an object may be off the height it started at and still rest on its surface
 
 
