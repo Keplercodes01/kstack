@@ -35,6 +35,7 @@ from kstack.server import build_server, start_in_background
 from kstack.tools import MOTION_FILE, Refused, Tools
 from kstack.world import World
 
+from .app import APP, make_app
 from .video import Video
 
 PAGE = Path(__file__).with_name("page.html")
@@ -527,6 +528,8 @@ def main() -> int:
     threading.Thread(target=server.serve_forever, name="page", daemon=True).start()
     url = f"http://127.0.0.1:{args.port}"
     print(f"kstack  {url}   (Ctrl-C to quit)", flush=True)
+    if make_app(DEFAULT_PORT):
+        print(f"made {APP}: from now on you can open kstack like any app, from Launchpad, Spotlight or the Dock", flush=True)
     if not args.no_open:
         webbrowser.open(url)
     try:

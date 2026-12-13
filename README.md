@@ -58,7 +58,9 @@ Then, from any folder, `kstack` starts the world and opens a page in your browse
 kstack [--scene <scene.xml>] [--body full|upper] [--host 0.0.0.0]
 ```
 
-`uv tool upgrade kstack` brings it up to date. In a clone, `.venv/bin/python -m console` does the same.
+On a Mac, the first run also puts a kstack app in your Applications folder, so from then on you can open kstack like any other app, from Launchpad, Spotlight or the Dock. Quitting the app quits the world.
+
+`uv tool upgrade kstack` brings it up to date; `uv tool uninstall kstack` removes it (then drag the app to the Bin). In a clone, `.venv/bin/python -m console` starts the console without making the app.
 
 It needs at least one agent CLI, installed and signed in with your own subscription; the page offers the models of each one it finds:
 
