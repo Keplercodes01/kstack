@@ -12,7 +12,7 @@
   color-scheme: dark;
   --bg: #02060b; --deep: #040b14; --panel: rgb(6 18 31 / 0.78); --line: rgb(41 224 255 / 0.18); --line2: rgb(41 224 255 / 0.38);
   --neon: #29e0ff; --neon2: #1aa6c8; --ink: #d6f5ff; --dim: #7fa9bb; --faint: #44687b;
-  --red: #ff3b3b; --gold: #ffc94a; --add: #5dffb0; --del: #ff6b81;
+  --red: #ff3b3b; --gold: #ffb627; --add: #5dffb0; --del: #ff6b81;
   --glow: 0 0 6px rgb(41 224 255 / 0.55), 0 0 18px rgb(41 224 255 / 0.25);
   --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
   --hud: "Orbitron", "JetBrains Mono", sans-serif;
@@ -60,15 +60,15 @@ button { border: 0; background: none; }
 
 /* header */
 header { display: flex; align-items: center; gap: 18px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: rgb(2 6 11 / 0.85); flex-wrap: wrap; }
-.brand { font: 700 18px var(--mono); color: var(--red); text-shadow: 0 0 6px rgb(255 59 59 / 0.6), 0 0 18px rgb(255 59 59 / 0.3); }
+.brand { font: 700 18px var(--mono); color: var(--gold); text-shadow: 0 0 6px rgb(255 182 39 / 0.6), 0 0 18px rgb(255 182 39 / 0.3); }
 .telemetry { display: flex; gap: 16px; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
 .telemetry span b { color: var(--ink); font-weight: 500; }
 header .ctl { font-size: 12px; }
 #new {
-  margin-left: auto; padding: 8px 16px; font: 600 12.5px var(--mono); letter-spacing: 0.08em; color: #1a0505;
-  background: var(--red);
+  margin-left: auto; padding: 8px 16px; font: 600 12.5px var(--mono); letter-spacing: 0.08em; color: #1a1000;
+  background: var(--gold);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
-  box-shadow: 0 0 18px rgb(255 59 59 / 0.45);
+  box-shadow: 0 0 18px rgb(255 182 39 / 0.45);
 }
 #new:hover { filter: brightness(1.12); }
 
