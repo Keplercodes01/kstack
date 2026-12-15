@@ -34,7 +34,7 @@ In the Terminal, once:
 
 On a Mac, that first run also adds kstack to your Applications folder. From then on, open it like any other app, from Launchpad, Spotlight or the Dock; quitting it stops the world.
 
-`uv tool upgrade kstack` updates it. `uv tool uninstall kstack` removes it; then drag kstack from Applications to the Bin.
+kstack updates itself: when you open it, it installs the latest release first, if there is a newer one. `kstack --auto-update off` turns that off, for the app too, and `on` turns it back on; to update by hand, run `uv tool install --reinstall git+https://github.com/Keplercodes01/kstack`. `uv tool uninstall kstack` removes it; then drag kstack from Applications to the Bin.
 
 ## How it works
 
