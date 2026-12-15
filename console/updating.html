@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Updating kstack</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root { color-scheme: dark; --neon: #29e0ff; --ink: #d6f5ff; --dim: #7fa9bb; --gold: #ffb627; --line: rgb(41 224 255 / 0.38); }
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; padding: 20px; display: grid; place-items: center; color: var(--ink);
+  font: 14px/1.6 "JetBrains Mono", ui-monospace, Menlo, monospace;
+  background:
+    linear-gradient(rgb(41 224 255 / 0.035) 1px, transparent 1px) 0 0 / 100% 32px,
+    linear-gradient(90deg, rgb(41 224 255 / 0.035) 1px, transparent 1px) 0 0 / 32px 100%, #02060b;
+}
+main { width: min(520px, 100%); padding: 26px 28px; background: rgb(6 18 31 / 0.95); border: 1px solid var(--line); box-shadow: 0 0 60px rgb(41 224 255 / 0.12); }
+.brand { color: var(--gold); font-weight: 700; font-size: 18px; }
+h1 { margin: 14px 0 2px; font-size: 20px; line-height: 1.35; }
+.versions { color: var(--neon); }
+.bar { height: 4px; margin: 20px 0 8px; overflow: hidden; background: rgb(41 224 255 / 0.14); }
+.bar i { display: block; width: 30%; height: 100%; background: var(--neon); animation: slide 1.6s ease-in-out infinite alternate; }
+.stopped .bar { visibility: hidden; }
+@keyframes slide { from { transform: translateX(0); } to { transform: translateX(233%); } }
+@media (prefers-reduced-motion: reduce) { .bar i { width: 100%; animation: none; opacity: 0.5; } }
+.now { display: flex; justify-content: space-between; gap: 16px; }
+.now b { font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+p { margin: 18px 0 0; color: var(--dim); font-size: 13px; }
+a { color: var(--neon); }
+code { color: var(--ink); white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">kstack</div>
+  <h1 id="title">Updating kstack</h1>
+  <div class="versions">{{here}} → {{latest}}</div>
+  <div class="bar"><i></i></div>
+  <div class="now"><span id="now" role="status">Downloading from GitHub and installing</span><b id="time"></b></div>
+  <p>This usually takes under a minute. If it takes more than {{minutes}} minutes, kstack stops trying and opens the version you have. You don't need to do anything: this page turns into the console.</p>
+  <p><a href="{{repo}}/releases/tag/v{{latest}}" target="_blank" rel="noopener">What's new in {{latest}}</a>. To turn updates off, run <code>kstack --auto-update off</code>.</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let gone = 0;  // when kstack last stopped answering: it is starting again, as the new version
+function say(now, title) {
+  $("now").textContent = now;
+  if (title) $("title").textContent = title;
+}
+async function ask() {
+  let answer = null;
+  try { answer = await fetch("/updating", { cache: "no-store" }); } catch {}
+  if (answer?.ok) {
+    const { seconds, failed } = await answer.json();
+    gone = 0;
+    $("time").textContent = `${seconds} s`;
+    if (failed) say("Opening {{here}} instead", "The update didn't work");
+  } else if (answer) {  // the console answers here now, and knows nothing of this page
+    return location.reload();
+  } else {
+    gone ||= Date.now();
+    const closed = Date.now() - gone > 30000;
+    document.body.classList.toggle("stopped", closed);
+    if (closed) { say("Open it again to start it.", "kstack has closed"); $("time").textContent = ""; }
+    else if ($("title").textContent === "Updating kstack") say("Installed. Starting {{latest}}");
+  }
+  setTimeout(ask, 1000);
+}
+ask();
+</script>
+</body>
+</html>
