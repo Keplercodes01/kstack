@@ -2,7 +2,7 @@
 
 kstack ships one scene, scenes/primary.xml. Without one, the robot stands on an empty
 floor. A scene file is plain MJCF, in world coordinates (metres, x forward,
-y left, z up; the pelvis is at (0, 0, 1.04) and the floor at z = 0):
+y left, z up; the robot stands at the origin and the floor is at z = 0):
 
     <mujoco model="primary">
       <worldbody>

@@ -30,7 +30,9 @@ from pathlib import Path
 from kbench.agents import ClaudeCode, Report, agent_for
 from kbench.run import HOST, STOP_GRACE, _empty, _free_port, _stop, _tail, _wait_for
 from kstack import DATA
+from kstack.__main__ import add_robot_arguments
 from kstack.body import load_body
+from kstack.robots import ROBOTS, pick
 from kstack.scenes import load_scene
 from kstack.server import build_server, start_in_background
 from kstack.tools import MOTION_FILE, Refused, Tools
@@ -67,7 +69,11 @@ NAMES = {model: name for family in MODELS.values() for model, name in family.ite
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
-BODIES = {"full": "Full body · 75 joints", "upper": "Upper body · 63 joints"}  # Unitree H2 Plus, either way
+FORMS = {"full": "Full body", "upper": "Upper body"}
+# What the page's dropdowns offer: each robot with its own hands.
+OFFERED = {
+    name: {"label": robot.label, "hands": {hand: h.label for hand, h in robot.hands.items()}} for name, robot in ROBOTS.items()
+}
 
 
 def installed() -> dict[str, str]:
@@ -303,8 +309,8 @@ class Console:
     """The world and the agent conversation. Everything here runs on the main thread,
     which owns the world and its renderers; pages ask for things through `commands`."""
 
-    def __init__(self, scene_file: Path, full: bool, folder: Path):
-        self.full, self.folder = full, folder
+    def __init__(self, scene_file: Path, choice: dict[str, str], folder: Path):
+        self.choice, self.folder = choice, folder  # the robot, its hands and its form, by name
         self.scene = load_scene(scene_file)
         self.feed = Feed()
         self.video = Video()
@@ -325,7 +331,8 @@ class Console:
         self.current.tools = None
         self.video.close()
         _empty(self.folder)
-        body = load_body(self.scene.build, full=self.full)
+        robot, hands, form = (self.choice[key] for key in ("robot", "hands", "body"))
+        body = load_body(self.scene.build, full=form == "full", robot=robot, hands=hands)
         self.world = world = World(body, self.folder / MOTION_FILE, self.scene.bodies)
         self.current.tools = Tools(world, self.folder)
         self.feed.start(lambda: round(world.time, 1))
@@ -372,8 +379,7 @@ class Console:
             elif command == "stop" and self.agent:
                 self.agent.interrupt()
             elif command == "new":
-                if args[0]:
-                    self.full = args[0] == "full"
+                self.choice = args[0]
                 self.new_world()
 
     def _end_agent(self, running: bool = False) -> None:
@@ -398,6 +404,19 @@ class Console:
         if self.talking:
             self.talking.forget(self.session, self.folder)
         self.session = self.talking = None
+
+
+def choose_robot(now: dict[str, str], asked: dict) -> dict[str, str] | None:
+    """The robot, hands and body for the next world: what was asked for, else as now. Another
+    robot comes with its own first hands unless told otherwise. None if there is no such thing."""
+    robot = asked.get("robot", now["robot"])
+    hands = asked.get("hands", now["hands"] if robot == now["robot"] else None)
+    form = asked.get("body", now["body"])
+    if robot not in list(ROBOTS) or form not in list(FORMS):
+        return None
+    offered = list(ROBOTS[robot].hands)
+    hands = offered[0] if hands is None else hands
+    return {"robot": robot, "hands": hands, "body": form} if hands in offered else None
 
 
 def handler(console: Console, about: dict):
@@ -428,13 +447,12 @@ def handler(console: Console, about: dict):
             elif path == "/stop":
                 console.commands.put(("stop",))
             elif path == "/new":
-                body = self._asked().get("body")
-                if body is not None and body not in BODIES:
-                    return self._send(400, "text/plain", b"unknown body")
-                if body:
-                    about["body"] = body  # what the page shows with the new world
+                choice = choose_robot(about["choice"], self._asked())
+                if choice is None:
+                    return self._send(400, "text/plain", b"unknown robot, hands or body")
+                about["choice"] = choice  # what the page shows with the new world
                 about["updated"] = None  # said once, with the first world
-                console.commands.put(("new", body))
+                console.commands.put(("new", choice))
             else:
                 return self._send(404, "text/plain", b"not found")
             self._send(202, "text/plain", b"ok")
@@ -505,7 +523,7 @@ def handler(console: Console, about: dict):
 def main() -> int:
     parser = argparse.ArgumentParser(prog="kstack")
     parser.add_argument("--scene", type=Path, default=DATA / "scenes" / "primary.xml")
-    parser.add_argument("--body", choices=BODIES, default="full", help="the first world's body; the page can change it")
+    add_robot_arguments(parser)  # the first world's; the page can change them
     parser.add_argument("--model", choices=sorted(NAMES), help="the page's first choice (default: the newest one installed)")
     parser.add_argument("--effort", choices=EFFORTS, default="low", help="the page's first choice")
     parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets others on the network open the page")
@@ -513,6 +531,11 @@ def main() -> int:
     parser.add_argument("--no-open", action="store_true", help="don't open the page in the browser")
     parser.add_argument("--auto-update", choices=("on", "off"), help="install new releases on opening, from now on (default: on)")
     args = parser.parse_args()
+    try:
+        pick(args.robot, args.hands)
+    except ValueError as error:
+        parser.error(str(error))
+    choice = choose_robot({"robot": args.robot, "hands": args.hands, "body": args.body}, {})
     # Ctrl-C quits, even when started from a shell that ignores it, and the agent's own
     # interrupt (on Stop or a switch) reaches it: a child inherits an ignored signal.
     signal.signal(signal.SIGINT, signal.default_int_handler)
@@ -528,10 +551,10 @@ def main() -> int:
     if args.model and args.model not in models:
         parser.error(f"{args.model} runs in an agent CLI that is not installed")
 
-    console = Console(args.scene, args.body == "full", FOLDER)
+    console = Console(args.scene, choice, FOLDER)
     about = {
-        "scene": console.scene.name, "body": args.body, "model": args.model or next(iter(models)),
-        "effort": args.effort, "models": models, "efforts": EFFORTS, "bodies": BODIES,
+        "scene": console.scene.name, "choice": choice, "model": args.model or next(iter(models)),
+        "effort": args.effort, "models": models, "efforts": EFFORTS, "robots": OFFERED, "bodies": FORMS,
         "updated": updated,
     }  # fmt: skip
     server = ThreadingHTTPServer((args.host, args.port), handler(console, about))

@@ -19,6 +19,7 @@ import numpy as np
 
 from . import motion
 from .body import load_body
+from .robots import DEFAULT_ROBOT, ROBOTS, pick
 from .rollout import Rollout
 from .scenes import load_scene
 from .tools import DEFAULT_WINDOW, MOTION_FILE, Tools, fresh_workspace
@@ -32,7 +33,8 @@ PLAY_SETTLE_SECONDS = 1.0  # keep running after the last row so the body settles
 
 
 def serve(
-    workspace: Path, rollouts: Path | None, scene_file: Path | None, form: str, window: int, port: int, headless: bool
+    workspace: Path, rollouts: Path | None, scene_file: Path | None, robot: str, hands: str | None, form: str,
+    window: int, port: int, headless: bool,
 ) -> int:
     from .server import build_server, port_is_free, start_in_background
 
@@ -41,7 +43,7 @@ def serve(
         return 1
 
     scene = load_scene(scene_file)
-    body = load_body(scene.build, full=form == "full")
+    body = load_body(scene.build, full=form == "full", robot=robot, hands=hands)
     workspace = workspace.resolve()
     fresh_workspace(workspace)
     rollout = Rollout(rollouts, scene, body) if rollouts else None
@@ -51,6 +53,7 @@ def serve(
     print(f"workspace  {workspace}")
     print(f"rollout    {rollout.dir if rollout else 'off'}")
     print(f"scene      {scene_file or 'empty floor'}")
+    print(f"robot      {body.robot.label}, {body.hand.label}")
     print(f"body       {form} ({len(body.joints)} joints)")
     print(f"agents connect to  http://{HOST}:{port}/mcp", flush=True)
     try:
@@ -111,10 +114,10 @@ def _keep_it_light(viewer) -> None:
             viewer.user_scn.flags[flag] = False
 
 
-def play(motion_file: Path, scene_file: Path | None, form: str, headless: bool) -> int:
+def play(motion_file: Path, scene_file: Path | None, robot: str, hands: str | None, form: str, headless: bool) -> int:
     """Play a motion file from the start in real time, printing what the body did."""
     scene = load_scene(scene_file)
-    body = load_body(scene.build, full=form == "full")
+    body = load_body(scene.build, full=form == "full", robot=robot, hands=hands)
     try:
         rows = motion.parse(motion_file.read_text(), [c.name for c in body.channels])
         motion.plan(rows, body.channels, 0.0, body.default_command(np.zeros(len(body.joints))))
@@ -132,6 +135,19 @@ def play(motion_file: Path, scene_file: Path | None, form: str, headless: bool) 
     return 0
 
 
+def add_robot_arguments(parser: argparse.ArgumentParser) -> None:
+    """--robot, --hands and --body, the same everywhere."""
+    offered = "; ".join(f"{name}: {', '.join(robot.hands)}" for name, robot in ROBOTS.items())
+    parser.add_argument("--robot", choices=ROBOTS, default=DEFAULT_ROBOT, help=f"which robot (default: {DEFAULT_ROBOT})")
+    parser.add_argument("--hands", help=f"its hands, the first by default. {offered}")
+    parser.add_argument(
+        "--body",
+        choices=["full", "upper"],
+        default="full",
+        help="full: the whole humanoid, free-standing (default). upper: pinned pelvis, waist and arms",
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="kstack")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -146,12 +162,7 @@ def main() -> int:
     serve_parser.add_argument(
         "--scene", type=Path, help="an MJCF file with the world around the robot; without one, an empty floor"
     )
-    serve_parser.add_argument(
-        "--body",
-        choices=["full", "upper"],
-        default="full",
-        help="full: the whole humanoid, free-standing (default). upper: pinned pelvis, waist and arms",
-    )
+    add_robot_arguments(serve_parser)
     serve_parser.add_argument(
         "--window",
         type=int,
@@ -169,15 +180,19 @@ def main() -> int:
     play_parser = commands.add_parser("play", help="play a motion file from the start, in real time")
     play_parser.add_argument("motion_file", type=Path)
     play_parser.add_argument("--scene", type=Path, help="an MJCF file with the world around the robot")
-    play_parser.add_argument("--body", choices=["full", "upper"], default="full")
+    add_robot_arguments(play_parser)
     play_parser.add_argument("--headless", action="store_true", help="no viewer window; runs as fast as it can")
 
     args = parser.parse_args()
+    try:
+        pick(args.robot, args.hands)
+    except ValueError as error:
+        parser.error(str(error))
     if args.command == "serve":
         return serve(
-            args.workspace, args.rollouts, args.scene, args.body, args.window, args.port, args.headless
+            args.workspace, args.rollouts, args.scene, args.robot, args.hands, args.body, args.window, args.port, args.headless
         )
-    return play(args.motion_file, args.scene, args.body, args.headless)
+    return play(args.motion_file, args.scene, args.robot, args.hands, args.body, args.headless)
 
 
 if __name__ == "__main__":

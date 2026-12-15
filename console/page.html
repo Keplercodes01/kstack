@@ -207,7 +207,9 @@ optgroup, option { background: #061220; color: var(--ink); }
 <header>
   <div class="brand">kstack</div>
   <div class="telemetry"><span>WORLD <b id="tWorld">—</b></span></div>
+  <label class="ctl">ROBOT <select id="robot" aria-label="Robot"></select></label>
   <label class="ctl">BODY <select id="body" aria-label="Body"></select></label>
+  <label class="ctl">HANDS <select id="hands" aria-label="Hands"></select></label>
   <button id="new" title="A fresh world and a fresh agent">⟲ NEW WORLD</button>
 </header>
 <main>
@@ -269,7 +271,7 @@ optgroup, option { background: #061220; color: var(--ink); }
 <script>
 {
 const $ = (id) => document.getElementById(id);
-const log = $("log"), col = $("col"), prompt = $("prompt"), send = $("send"), model = $("model"), effortBar = $("effort"), bodyPick = $("body");
+const log = $("log"), col = $("col"), prompt = $("prompt"), send = $("send"), model = $("model"), effortBar = $("effort"), picks = { robot: $("robot"), body: $("body"), hands: $("hands") };
 const LOGO = `██╗  ██╗███████╗████████╗ █████╗  ██████╗██╗  ██╗
 ██║ ██╔╝██╔════╝╚══██╔══╝██╔══██╗██╔════╝██║ ██╔╝
 █████╔╝ ███████╗   ██║   ███████║██║     █████╔╝
@@ -429,7 +431,7 @@ function show(e) {
       $("tWorld").textContent = e.scene;
       hello();
       if (!model.options.length) setup(e);
-      bodyPick.value = e.body;
+      showChoice();
       $("seen").querySelector("img")?.remove();
       if (!$("seen").querySelector(".none")) $("seen").append(el("div", "none", "no looks yet"));
       $("seenWhen").textContent = "";
@@ -469,11 +471,16 @@ function show(e) {
   if (["tool", "prompt"].includes(e.type)) tally();
 }
 
+function showChoice() {  // the dropdowns as the world is; the hands are the robot's own
+  const hands = Object.entries(about.robots[about.choice.robot].hands);
+  picks.hands.replaceChildren(...hands.map(([id, name]) => new Option(name, id)));
+  picks.hands.disabled = hands.length < 2;
+  for (const key in picks) picks[key].value = about.choice[key];
+}
+
 function setup(e) {
-  const robot = document.createElement("optgroup");
-  robot.label = "Unitree H2 Plus";
-  for (const [id, name] of Object.entries(e.bodies)) robot.append(new Option(name, id));
-  bodyPick.append(robot);
+  for (const [id, robot] of Object.entries(e.robots)) picks.robot.append(new Option(robot.label, id));
+  for (const [id, name] of Object.entries(e.bodies)) picks.body.append(new Option(name, id));
   efforts = e.efforts;
   for (const [key, label] of families) {
     const group = document.createElement("optgroup");
@@ -565,9 +572,9 @@ $("new").onclick = () => {
   if (!confirm("Start a new world? The robot and the agent's conversation both start over.")) return;
   fetch("/new", { method: "POST" });
 };
-bodyPick.onchange = () => {
-  if (!confirm("Start a new world with this body? The robot and the agent's conversation both start over.")) { bodyPick.value = about.body; return; }
-  fetch("/new", { method: "POST", body: JSON.stringify({ body: bodyPick.value }) });
+for (const key in picks) picks[key].onchange = () => {
+  if (!confirm("Start a new world with this robot? The robot and the agent's conversation both start over.")) return showChoice();
+  fetch("/new", { method: "POST", body: JSON.stringify({ [key]: picks[key].value }) });
 };
 $("zoom").onclick = () => $("zoom").classList.remove("on");
 model.onchange = () => { localStorage.kstackModel = model.value; };

@@ -47,7 +47,7 @@ THE RULES
 8. End every plan in a pose that is safe to hold. When the rows run out, every joint holds its last target, so running out of plan should only ever mean a pause.
 9. Measure your own delay. The gap between the "now" of two replies is how long your turn took; expect your saves to land about that late.
 10. Nothing checks your work. Compare plan with real, and the pictures with what you expected. When they differ, work out why: a joint may have hit something, reached a limit, or be too weak for the load.
-11. You choose what you see. look(camera="head") is your own eyes, the default; look(camera="outside") is a third-person view of your whole body from the front left and above. Each look shows one camera; switch whenever you like. In your own eyes a hand that covers an object may be in front of it or above it: when unsure where something is, look from outside, or move your head and look again.
+11. You choose what you see. look(camera="head") is your own eyes, the default; look(camera="outside") is a third-person view of your whole body from the front left and above. Each look shows one camera; switch whenever you like. In your own eyes a hand that covers an object may be in front of it or above it: when unsure where something is, look from outside, or {move} and look again.
 12. Never give up. You have no choice but to try: when something goes wrong, recover and try again.
 
 HOW TO WORK
@@ -58,9 +58,9 @@ HOW TO WORK
 
 The exact rules for the file and the feedback follow."""
 
-UPPER_FORM = "the upper body of a humanoid robot: a waist, a neck, two arms and two five-finger hands"
+UPPER_FORM = "the upper body of a humanoid robot: a waist, {neck}two arms and two {hands}"
 FULL_FORM = (
-    "a whole humanoid robot: two legs, a waist, a neck, two arms and two five-finger hands. Nothing holds it up; it "
+    "a whole humanoid robot: two legs, a waist, {neck}two arms and two {hands}. Nothing holds it up; it "
     "stands on its own feet, and if you move carelessly it falls over"
 )
 
@@ -72,7 +72,7 @@ Each row is: @ <seconds> <joint> <degrees> [<joint> <degrees> ...]     ('#' star
 - Times are absolute sim time in seconds, in increasing order. The current sim time is at the top of every look reply.
 - Angles are absolute targets in degrees. List only the joints that change; every other joint holds its last target.
 - Each joint's motor also takes <joint>.stiffness (Nm/deg), <joint>.damping (Nm*s/deg) and <joint>.torque (Nm), for example: @ 12.0 right_elbow.stiffness 0.5 right_elbow.torque 3. They follow the same rules as angles: absolute values, held until changed, changing in a straight line between rows. MOTORS in body() says what they do and their ranges.
-- A joint moves at constant speed toward its next row's target and arrives exactly at that row's time. The move starts at the joint's previous row, or now if that row has passed, however long ago it was. To hold still and then move, repeat the old value at the time the move should start.
+{slides}- A joint moves at constant speed toward its next row's target and arrives exactly at that row's time. The move starts at the joint's previous row, or now if that row has passed, however long ago it was. To hold still and then move, repeat the old value at the time the move should start.
 - Edit the file; do not write it again from scratch. Change the rows still to come and keep the ones that are right. Before you add a row, check each joint's previous row, since that is where its move starts.
 - Rows whose time has passed have no effect: you may leave them or delete them. If a row passes while you are still writing, the motion goes on from where it is commanded now to the next row still to come.
 - Plan as far ahead as the task needs; there is no limit.
@@ -86,8 +86,7 @@ plan is the angle the joint's motor was aiming for at that moment, read off your
 Lines starting with '#' say what became of a saved motion file: in effect, or refused and why.
 Nothing is compared or interpreted for you.
 Both cameras take a picture every {frame_s:g} s: "head" is what your eyes see, "outside" the third-person view. A reply carries up to {frames} pictures from the camera you chose, spread evenly over its span and ending with the latest; both are kept, so you can switch and still see the past from either.
-Finger joints are left out unless you pass fingers=true; your fingers move and hold as commanded either way, and finger touch is always shown.
-look reaches back {keep_min:g} minutes. The most recent {window} moments ({window_s:g} s) with every joint, and the pictures from the same span, are also written to disk at each look:
+{fingers}look reaches back {keep_min:g} minutes. The most recent {window} moments ({window_s:g} s) with every joint, and the pictures from the same span, are also written to disk at each look:
 State log: {state_log}
 Frames:    {frames_dir}
 
@@ -95,6 +94,15 @@ CONVERSATIONS
 The world keeps running between the user's requests: the body's pose, the clock and the motion file all carry on. There is no reset.
 When you start on a new request from the user, pass it word for word as `command` on your first look for it.
 Do not save memory notes, lessons or anything else about this robot for later sessions, in your memory or anywhere else. Every session starts from these instructions alone."""
+
+SLIDES = (
+    "- Your gripper fingers slide instead of turning: their targets are in mm, not degrees, and their stiffness, "
+    "damping and torque are in N/mm, N*s/mm and N.\n"
+)
+FINGERS = (
+    "Finger joints are left out unless you pass fingers=true; your fingers move and hold as commanded either way, "
+    "and finger touch is always shown.\n"
+)
 
 STANCE = (
     "3. Before anything else, get into a balanced stance. You start standing straight and stiff with your "
@@ -116,7 +124,7 @@ GRAVITY_SENSES = (
 TOUCH_SENSES = (
     "Touch is felt on each patch of skin, from anything at all, your own body included, as two forces in "
     "newtons: touch_<patch> is the force pressing into the skin, shear_<patch> the force dragging along it. "
-    "Your skin covers the whole body: the tip and the base of each finger, each palm, heel and toe, the head, chest, back, "
+    "Your skin covers the whole body: {fingers}each palm, heel and toe, the head, chest, back, "
     "the front and back of the pelvis, and each upper arm, forearm, thigh and shin; the patches and the "
     "links they cover are listed under TOUCH in body()."
 )
@@ -163,9 +171,13 @@ class Tools:
     def instructions(self) -> str:
         """The plain-English guide, the rules and the file formats. No body tables."""
         body = self.world.body
+        bases = any(patch.name.endswith("_base") for patch in body.touch_patches)
+        felt = "the tip and the base of each finger, " if bases else "each finger, " if body.hand.fingers else ""
         rules = RULES.format(
             motion_file=self.world.motion_file,
-            senses=(FULL_SENSES if body.full else "") + GRAVITY_SENSES + TOUCH_SENSES,
+            senses=(FULL_SENSES if body.full else "") + GRAVITY_SENSES + TOUCH_SENSES.format(fingers=felt),
+            slides=SLIDES if any(joint.slides for joint in body.joints) else "",
+            fingers=FINGERS if body.hand.fingers else "",
             frame_s=FRAME_PERIOD,
             frames=MAX_FRAMES,
             keep_min=KEEP_SECONDS / 60,
@@ -175,7 +187,8 @@ class Tools:
             frames_dir=self.frames_dir,
         )
         guide = GUIDE.format(
-            form=FULL_FORM if body.full else UPPER_FORM,
+            form=(FULL_FORM if body.full else UPPER_FORM).format(neck="a neck, " if body.has_neck else "", hands=body.hand.words),
+            move="move your head" if body.has_neck else "turn your body",
             stance=STANCE if body.full else "",
             plan=4 if body.full else 3,
             watch=5 if body.full else 4,

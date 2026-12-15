@@ -10,9 +10,8 @@ import mujoco
 import numpy as np
 
 from . import body as body_module
-from .body import Body
-
-FIXED_ROOT = "pelvis"
+from .body import Body, outside_view
+from .robots import SIDES
 
 
 def _round(values, digits=4) -> list[float]:
@@ -43,22 +42,54 @@ def _hand_extent(model: mujoco.MjModel, link: str) -> tuple[list[float], list[fl
     return _round(points.min(axis=0), 3), _round(points.max(axis=0), 3)
 
 
+def _sideless(link: str) -> str:
+    return link.removeprefix("left_").removeprefix("right_")
+
+
+def _parts(body: Body) -> str:
+    """What the body is made of, with the number of joints in each part."""
+    model, anatomy = body.model, body.anatomy
+    moving = {model.body(model.jnt_bodyid[joint]).name for joint in _robot_joints(model)}
+
+    def count(links) -> int:
+        return sum(link in moving for link in links)
+
+    parts = [f"two {count(anatomy.legs) // 2}-joint legs"] if body.full else []
+    parts += [f"a {count(part)}-joint {name}" for name, part in (("waist", anatomy.waist), ("neck", anatomy.neck)) if count(part)]
+    parts.append(f"two {count(anatomy.arm)}-joint arms")
+    fingers = count(anatomy.fingers) // 2
+    return ", ".join(parts) + " and two " + (f"{fingers}-joint " if fingers else "") + body.hand.words
+
+
+def _finger_patches(body: Body) -> list[str]:
+    if any(patch.name.endswith("_base") for patch in body.touch_patches):
+        return ["Each finger has a tip patch (its last link and pad) and a base patch (the rest of the finger)."]
+    return ["Each finger has one patch, its tip."] if body.hand.fingers else []
+
+
+def _what_turns_the_head(body: Body) -> str:
+    links = {body.model.body(body.model.jnt_bodyid[joint]).name: body.model.joint(joint).name for joint in _robot_joints(body.model)}
+    neck = [links[link].removesuffix("_joint") for link in body.anatomy.neck if link in links]
+    return f"the neck ({', then '.join(neck)}) or the body" if neck else "the waist or the body (you have no neck)"
+
+
 def body_spec(body: Body) -> str:
     model = body.model
-    root = model.body(FIXED_ROOT)
+    pelvis = body.pelvis
+    root = model.body(pelvis)
     if body.full:
         form = [
-            f"Unitree H2 Plus humanoid, whole body: two 6-joint legs, a 3-joint waist, a 2-joint neck, two 7-joint arms and two 22-joint five-finger hands, {len(body.joints)} joints.",
+            f"{body.robot.label} humanoid, whole body: {_parts(body)}, {len(body.joints)} joints.",
             "Nothing holds it up. It stands on its own feet on the floor (z = 0) and it can fall over.",
             "World frame: x forward, y left, z up, in metres. Gravity is 9.81 m/s^2 along -z.",
-            f"At the start the {FIXED_ROOT} frame is at world {_round(root.pos)} with the same axes as the world. From then on it moves freely.",
+            f"At the start the {pelvis} frame is at world {_round(root.pos)} with the same axes as the world. From then on it moves freely.",
         ]
     else:
         form = [
-            f"Unitree H2 Plus humanoid, upper body: a 3-joint waist, a 2-joint neck, two 7-joint arms and two 22-joint five-finger hands, {len(body.joints)} joints.",
+            f"{body.robot.label} humanoid, upper body: {_parts(body)}, {len(body.joints)} joints.",
             "The pelvis is fixed in space and the legs do not move.",
             "World frame: x forward, y left, z up, in metres. Gravity is 9.81 m/s^2 along -z.",
-            f"The {FIXED_ROOT} frame sits at world {_round(root.pos)} with the same axes as the world.",
+            f"The {pelvis} frame sits at world {_round(root.pos)} with the same axes as the world.",
         ]
     lines = [
         "BODY",
@@ -89,15 +120,18 @@ def body_spec(body: Body) -> str:
         "Angles are in degrees. A positive angle is a right-handed rotation about the joint's axis.",
         "At the start every joint is at 0.",
     ]
+    slides = any(joint.slides for joint in body.joints)
+    if slides:
+        lines.append("A joint with limits in mm slides along its axis instead of turning about it.")
     for joint in body.joints:
         entry = {
             "joint": joint.name,
-            "min_deg": round(joint.lower, 1),
-            "max_deg": round(joint.upper, 1),
-            "max_speed_deg_per_s": round(joint.max_velocity),
-            "max_torque_nm": round(joint.max_torque, 3),
-            "default_stiffness_nm_per_deg": float(f"{joint.stiffness:.3g}"),
-            "default_damping_nm_s_per_deg": float(f"{joint.damping:.3g}"),
+            f"min_{joint.unit}": round(joint.lower, 1),
+            f"max_{joint.unit}": round(joint.upper, 1),
+            f"max_speed_{joint.unit}_per_s": round(joint.max_velocity),
+            f"max_{'force' if joint.slides else 'torque'}_{joint.force.lower()}": round(joint.max_torque, 3),
+            f"default_stiffness_{joint.force.lower()}_per_{joint.unit}": float(f"{joint.stiffness:.3g}"),
+            f"default_damping_{joint.force.lower()}_s_per_{joint.unit}": float(f"{joint.damping:.3g}"),
         }
         lines.append(json.dumps(entry))
 
@@ -112,20 +146,28 @@ def body_spec(body: Body) -> str:
         f"{body_module.MAX_GAIN_FACTOR:g} times their defaults;",
         "torque from -max_torque to +max_torque. Until you set them, stiffness and damping are at their",
         "defaults and torque is 0. With stiffness and damping at 0, the motor applies exactly the torque you give.",
+    ]
+    if slides:
+        lines.append("For a joint that slides, read mm for deg and N for Nm throughout.")
+    palm = body.anatomy.parts["left_palm"]
+    wrist = model.body(model.body_parentid[model.body(palm).id]).name
+    lines += [
         "",
         "HANDS",
-        "Each palm (hand_C_MC) is rigidly attached to its wrist_yaw link; the finger links above hang from it.",
+        f"Each palm ({_sideless(palm)}) is rigidly attached to its {_sideless(wrist).removesuffix('_link')} link; "
+        + ("the finger links above hang from it." if body.hand.fingers else "it is the whole hand, and its fingers do not move."),
         "Palm bounding box in the palm's own frame, metres:",
     ]
-    for side in ("left", "right"):
-        low, high = _hand_extent(model, f"{side}_hand_C_MC")
-        lines.append(json.dumps({"link": f"{side}_hand_C_MC", "min": low, "max": high}))
+    for side in SIDES:
+        palm = body.anatomy.parts[f"{side}_palm"]
+        low, high = _hand_extent(model, palm)
+        lines.append(json.dumps({"link": palm, "min": low, "max": high}))
 
     lines += [
         "",
         "TOUCH",
         "Each patch reports two forces in newtons: touch_<patch> pressing into it, shear_<patch> dragging along it.",
-        "Each finger has a tip patch (its last link and pad) and a base patch (the rest of the finger).",
+        *_finger_patches(body),
         "Each sole is split into heel and toe halfway along the foot; the torso into chest and back, and the",
         "pelvis into front and back, at their centre of mass. Every other patch covers all of its links.",
     ]
@@ -136,30 +178,29 @@ def body_spec(body: Body) -> str:
             entry["split_x_in_link_frame"] = round(patch.split[1], 3)
         lines.append(json.dumps(entry))
 
+    position, target = outside_view(body.height)
     lines += [
         "",
         "CAMERAS",
         "Two cameras. The head camera is in the face, at eye height. It looks straight along the head's forward",
-        "axis (+x of the link) and turns only when the neck (head_pitch, then head_yaw) or the body turns it.",
+        f"axis (+x of the link) and turns only when {_what_turns_the_head(body)} turns it.",
         json.dumps(
             {
-                "link": body_module.CAMERA_LINK,
-                "pos": body_module.CAMERA_POS,
+                "link": body.robot.head,
+                "pos": list(body.robot.face),
                 "looks": "straight forward along +x of the link",
                 "vertical_fov_deg": body_module.CAMERA_FOVY,
                 "image_px": [body_module.CAMERA_WIDTH, body_module.CAMERA_HEIGHT],
             }
         ),
-        "The outside camera is a third-person view from the front left and above, about 2.8 m away, showing your",
+        f"The outside camera is a third-person view from the front left and above, about {np.linalg.norm(position - target):.1f} m away, showing your",
         "whole body and what is around it. It follows your pelvis as you move, keeping the same offset from it,",
         "but never turns or tilts: it always looks the same way in the world.",
         json.dumps(
             {
                 "camera": body_module.OUTSIDE_CAMERA,
-                "pos_from_pelvis_world_axes": _round(np.array(body_module.OUTSIDE_POS) - [0, 0, body_module.PELVIS_HEIGHT]),
-                "looks_at_from_pelvis_world_axes": _round(
-                    np.array(body_module.OUTSIDE_TARGET) - [0, 0, body_module.PELVIS_HEIGHT]
-                ),
+                "pos_from_pelvis_world_axes": _round(position),
+                "looks_at_from_pelvis_world_axes": _round(target),
                 "vertical_fov_deg": body_module.OUTSIDE_FOVY,
                 "image_px": [body_module.CAMERA_WIDTH, body_module.CAMERA_HEIGHT],
             }

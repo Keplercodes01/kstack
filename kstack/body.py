@@ -1,34 +1,31 @@
-"""The body: Unitree H2 Plus, with Sharpa Wave five-finger hands.
+"""The body: any robot in robots.py, as a MuJoCo model with motors, touch and cameras.
 
-Loads Unitree's published URDF (models/unitree_h2_plus/) and edits it in memory
-only. The file on disk stays exactly as Unitree ships it. Two forms:
+Loads the maker's published URDF (models/) and edits it in memory only. The
+file on disk stays exactly as its maker ships it. Two forms:
 
 - upper: the pelvis is pinned in space and the legs are frozen, leaving the
-  waist, neck, two arms and two hands (63 joints). Nothing to balance.
-- full: the whole humanoid, 75 joints, standing free on its feet. Nothing holds
-  it up, so it can fall.
+  waist, neck, arms and hands. Nothing to balance.
+- full: the whole humanoid, standing free on its feet. Nothing holds it up, so
+  it can fall.
 
-The URDF has no motors. Every joint gets a position actuator here, with the
-URDF's own torque and speed limits.
+The URDFs have no motors. Every joint gets a position actuator here, with the
+URDF's own torque and speed limits. Which links are a leg, an arm, a finger or a
+patch of skin is worked out by walking the robot's links (Anatomy); nothing here
+knows which robot it is.
 """
 
+import math
 import re
+import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Callable
 
 import mujoco
 import numpy as np
 
-from . import DATA
+from .robots import DEFAULT_ROBOT, SIDES, Motor, Hand, Robot, pick
 
-MODEL_DIR = DATA / "models" / "unitree_h2_plus"
-MODEL_PATH = MODEL_DIR / "H2_Plus.urdf"
-
-LEG_PARTS = ("hip", "knee", "ankle")
 FREE_JOINT = "floating_base_joint"
-PELVIS = "pelvis"
-PELVIS_HEIGHT = 1.04  # metres: the soles sit 1.0385 m below the pelvis at the zero pose
 
 # Body joints: each reaches its rated torque (the URDF's effort) when it is
 # FULL_TORQUE_ERROR away from its target, and is critically damped. Big motors
@@ -38,62 +35,52 @@ BODY_DAMPRATIO = 1.0
 BODY_ARMATURE = 0.01
 BODY_FRICTIONLOSS = 0.3
 
-# Finger joints: stiffness and joint dynamics from Google's Menagerie model of
-# the same hand (sharpa_wave), by joint kind.
-FINGER_DAMPRATIO = 0.9
-FINGER_KINDS = {
-    # kind: (stiffness Nm/rad, armature, damping, frictionloss)
-    "CMC": (None, 0.00451, 4.2e-05, 0.132),  # thumb base; stiffness set per axis below
-    "PCMC": (1.38, 0.000136, 4.2e-05, 0.012),  # pinky base
-    "MCP": (None, 0.00129, 2.38e-05, 0.07456),
-    "PIP": (0.9, 0.000415, 4.06e-06, 0.01276),
-    "DIP": (0.9, 2.42e-05, 1.21e-06, 0.00378738),
-}
-FINGER_KP = {"thumb_CMC_FE": 6.95, "thumb_CMC_AA": 13.2, "thumb_MCP_FE": 4.76, "MCP_FE": 4.76, "MCP_AA": 6.62}
-
-# Pairs of hand parts that touch at rest; the Menagerie hand model excludes them.
-HAND_EXCLUDES = [
-    ("hand_C_MC", "thumb_CMC_VL"), ("hand_C_MC", "thumb_MC"), ("hand_C_MC", "index_MCP_VL"),
-    ("hand_C_MC", "middle_MCP_VL"), ("hand_C_MC", "ring_MCP_VL"), ("hand_C_MC", "pinky_MC"),
-    ("hand_C_MC", "pinky_MCP_VL"), ("thumb_CMC_VL", "thumb_MC"), ("thumb_MC", "thumb_PP"),
-    ("thumb_PP", "thumb_DP"), ("index_MCP_VL", "index_PP"), ("index_MCP_VL", "middle_MCP_VL"),
-    ("index_PP", "index_MP"), ("index_MP", "index_DP"), ("middle_MCP_VL", "middle_PP"),
-    ("middle_MCP_VL", "ring_MCP_VL"), ("middle_PP", "middle_MP"), ("middle_MP", "middle_DP"),
-    ("ring_MCP_VL", "ring_PP"), ("ring_MCP_VL", "pinky_MCP_VL"), ("ring_PP", "ring_MP"),
-    ("ring_MP", "ring_DP"), ("pinky_MC", "pinky_MCP_VL"), ("pinky_MCP_VL", "pinky_PP"),
-    ("pinky_PP", "pinky_MP"), ("pinky_MP", "pinky_DP"),
-]
-
 # The camera sits in the face at human eye height (about 94% of standing
 # height) and looks straight along the head's forward axis. It turns only when
 # the neck or body turns it.
 CAMERA_NAME = "head"
-CAMERA_LINK = "head_yaw_link"
-CAMERA_POS = [0.10, 0.0, 0.0]  # metres, in the head link's frame: on the face surface
 CAMERA_FOVY = 100.0  # vertical; 640x480 makes it about 115 deg across, like two human eyes
 CAMERA_WIDTH, CAMERA_HEIGHT = 640, 480
 
 # A second camera outside the body: a third-person view from the front left and
 # above, so the agent can see its whole body and what is around it. It follows
 # the pelvis's position as the robot moves, but never turns or tilts with it.
+# These are for a pelvis 1.04 m up; a smaller robot gets the same view from closer.
 OUTSIDE_CAMERA = "outside"
 OUTSIDE_POS = (1.9, 1.9, 2.1)  # world metres, with the robot at its starting place
 OUTSIDE_TARGET = (0.25, 0.0, 0.85)  # the point it looks at, also in world metres
+OUTSIDE_PELVIS_HEIGHT = 1.04
 OUTSIDE_FOVY = 60.0
 CAMERAS = (CAMERA_NAME, OUTSIDE_CAMERA)
 
 
 @dataclass(frozen=True)
 class Joint:
+    """One joint. Values are in degrees and Nm, or in mm and N for a joint that slides."""
+
     name: str  # the model's name without the "_joint" suffix
-    lower: float  # degrees
-    upper: float  # degrees
-    max_velocity: float  # degrees per second
+    lower: float
+    upper: float
+    max_velocity: float  # per second
     qpos_adr: int
     actuator: int
-    max_torque: float  # Nm, the motor's rating
-    stiffness: float  # default, Nm per degree
-    damping: float  # default, Nm per degree per second
+    max_torque: float  # the motor's rating
+    stiffness: float  # default, torque per unit of angle
+    damping: float  # default, torque per unit of angle per second
+    slides: bool = False
+
+    @property
+    def unit(self) -> str:
+        return "mm" if self.slides else "deg"
+
+    @property
+    def force(self) -> str:
+        return "N" if self.slides else "Nm"
+
+    @property
+    def scale(self) -> float:
+        """How many of its units make one of MuJoCo's (a radian or a metre)."""
+        return 1000.0 if self.slides else float(np.degrees(1.0))
 
 
 # What the agent commands for every joint, over time, in the motion file. The
@@ -122,32 +109,82 @@ BASE_NAMES = ("pelvis_roll", "pelvis_pitch", "pelvis_yaw", "pelvis_height")
 # into heel and toe at the middle of the foot. The rest of the body is covered
 # too: the head, the chest and back (the torso split front to back), the front
 # and back of the pelvis, and on each side the upper arm, forearm, thigh and shin.
-FINGERS = ("thumb", "index", "middle", "ring", "pinky")
-FINGERTIP_LINKS = ("DP", "elastomer", "fingertip")  # a finger's links from the last joint out
-PALM = "hand_C_MC"
-FOOT = "ankle_pitch_link"
-TORSO = "torso_link"
-HEAD = "head_yaw_link"
-LIMB_PATCHES = {  # patch -> the links it covers, on each side
-    "upper_arm": ("shoulder_pitch_link", "shoulder_roll_link", "shoulder_yaw_link"),
-    "forearm": ("elbow_link", "wrist_roll_link", "wrist_pitch_link", "wrist_yaw_link"),
-    "thigh": ("hip_pitch_link", "hip_roll_link", "hip_yaw_link"),
-    "shin": ("knee_link", "ankle_roll_link"),
-}
+LIMBS = ("upper_arm", "forearm", "thigh", "shin")
 
 # Which way gravity pulls, felt in each of these links: a unit vector in the
 # link's own frame, (0, 0, -1) when the link is upright. Unlike roll, pitch and
 # yaw it reads the same at every orientation, lying down included.
-GRAVITY_PARTS = (
-    ("pelvis", PELVIS),
-    ("torso", TORSO),
-    ("head", HEAD),
-    ("left_palm", f"left_{PALM}"),
-    ("right_palm", f"right_{PALM}"),
-    ("left_foot", f"left_{FOOT}"),
-    ("right_foot", f"right_{FOOT}"),
-)
-GRAVITY_NAMES = tuple(f"gravity_{part}_{axis}" for part, _ in GRAVITY_PARTS for axis in "xyz")
+GRAVITY_PARTS = ("pelvis", "torso", "head", "left_palm", "right_palm", "left_foot", "right_foot")
+GRAVITY_NAMES = tuple(f"gravity_{part}_{axis}" for part in GRAVITY_PARTS for axis in "xyz")
+
+
+@dataclass(frozen=True)
+class Anatomy:
+    """Which link is what, found by walking up from the feet, palms and head."""
+
+    parts: dict[str, str]  # each of GRAVITY_PARTS -> its link
+    skin: dict[str, tuple[str, ...]]  # patch, before any split front to back -> its links
+    fingers: frozenset[str]  # every link of every finger
+    legs: frozenset[str]
+    neck: tuple[str, ...]  # links from the torso's first child up to the head
+    waist: tuple[str, ...]  # links from the pelvis's first child up to the torso
+    arm: tuple[str, ...]  # the left one, from the torso's first child down to the palm
+
+
+def _anatomy(spec: mujoco.MjSpec, robot: Robot, hand: Hand) -> Anatomy:
+    parent = {body.name: body.parent.name for body in spec.bodies if body.parent is not None}
+    moving = {joint.parent.name for joint in spec.joints}
+    solid = {geom.parent.name for geom in spec.geoms if geom.contype}
+
+    def down_to(link: str, top: str) -> tuple[str, ...]:
+        """The links from just below `top` down to `link`."""
+        chain = []
+        while link != top:
+            chain.append(link)
+            link = parent[link]
+        return tuple(reversed(chain))
+
+    def below(top: str) -> set[str]:
+        found = {top}
+        for body in spec.bodies:  # parents come before their children
+            if parent.get(body.name) in found:
+                found.add(body.name)
+        return found
+
+    patch: dict[str, str | None] = {robot.pelvis: "pelvis", robot.torso: "torso"}
+    parts = {"pelvis": robot.pelvis, "torso": robot.torso, "head": robot.head}
+    waist, neck = down_to(robot.torso, robot.pelvis), down_to(robot.head, robot.torso)
+    patch |= {link: None for link in waist if link != robot.torso} | {link: "head" for link in neck}
+    fingers, legs = set(), set()
+    for side in SIDES:
+        foot, palm = robot.foot.format(side=side), hand.palm.format(side=side)
+        knee, elbow = robot.knee.format(side=side), robot.elbow.format(side=side)
+        leg, arm = down_to(foot, robot.pelvis), down_to(palm, robot.torso)
+        patch |= {link: f"{side}_{'shin' if i >= leg.index(knee) else 'thigh'}" for i, link in enumerate(leg)}
+        patch |= {link: f"{side}_{'forearm' if i >= arm.index(elbow) else 'upper_arm'}" for i, link in enumerate(arm)}
+        patch |= {foot: f"{side}_foot", palm: f"{side}_palm"}
+        parts |= {f"{side}_palm": palm, f"{side}_foot": foot}
+        legs |= below(leg[0])
+        for name, first in hand.fingers.items():
+            finger = below(first.format(side=side))
+            joints = [link for link in parent if link in finger and link in moving]  # root to tip
+            tip = below(joints[-1])
+            patch |= {link: f"{side}_{name}_{'tip' if link in tip else 'base'}" for link in finger}
+            fingers |= finger
+
+    skin: dict[str, list[str]] = {}
+    for body in spec.bodies:
+        link = body.name
+        if link not in parent:
+            continue
+        named = link in patch
+        if not named:  # a part fixed to a link shares its patch
+            patch[link] = patch.get(parent[link])
+        if patch[link] and (named or link in solid):
+            skin.setdefault(patch[link], []).append(link)
+    return Anatomy(
+        parts, {name: tuple(links) for name, links in skin.items()}, frozenset(fingers), frozenset(legs), neck, waist, arm
+    )
 
 
 @dataclass(frozen=True)
@@ -164,6 +201,10 @@ class Body:
     joints: tuple[Joint, ...]
     base_adr: int | None = None  # where the free pelvis sits in qpos; None when pinned
     touch_patches: tuple[TouchPatch, ...] = ()
+    robot: Robot | None = None
+    hand: Hand | None = None
+    anatomy: Anatomy | None = None
+    height: float = 0.0  # of the pelvis at the start, metres
 
     @property
     def full(self) -> bool:
@@ -187,14 +228,14 @@ class Body:
     @property
     def channels(self) -> list[Channel]:
         """Every commandable channel: all angles, then all stiffnesses, dampings, torques."""
-        out = [Channel(j.name, j.lower, j.upper, j.max_velocity, "deg") for j in self.joints]
+        out = [Channel(j.name, j.lower, j.upper, j.max_velocity, j.unit) for j in self.joints]
         inf = float("inf")
         for j in self.joints:
-            out.append(Channel(f"{j.name}.stiffness", 0.0, MAX_GAIN_FACTOR * j.stiffness, inf, "Nm/deg"))
+            out.append(Channel(f"{j.name}.stiffness", 0.0, MAX_GAIN_FACTOR * j.stiffness, inf, f"{j.force}/{j.unit}"))
         for j in self.joints:
-            out.append(Channel(f"{j.name}.damping", 0.0, MAX_GAIN_FACTOR * j.damping, inf, "Nm*s/deg"))
+            out.append(Channel(f"{j.name}.damping", 0.0, MAX_GAIN_FACTOR * j.damping, inf, f"{j.force}*s/{j.unit}"))
         for j in self.joints:
-            out.append(Channel(f"{j.name}.torque", -j.max_torque, j.max_torque, inf, "Nm"))
+            out.append(Channel(f"{j.name}.torque", -j.max_torque, j.max_torque, inf, j.force))
         return out
 
     def default_command(self, angles: np.ndarray) -> np.ndarray:
@@ -207,7 +248,22 @@ class Body:
     @property
     def finger_joints(self) -> list[bool]:
         """For each joint, whether it is a finger joint."""
-        return [_finger(j.name) is not None for j in self.joints]
+        fingers = self.anatomy.fingers
+        links = self.model.jnt_bodyid[self.model.actuator_trnid[[j.actuator for j in self.joints], 0]]
+        return [self.model.body(link).name in fingers for link in links]
+
+    @property
+    def has_neck(self) -> bool:
+        links = self.model.jnt_bodyid[self.model.actuator_trnid[:, 0]]
+        return any(self.model.body(link).name in self.anatomy.neck for link in links)
+
+    @property
+    def pelvis(self) -> str:
+        return self.anatomy.parts["pelvis"]
+
+    @property
+    def feet(self) -> tuple[str, ...]:
+        return tuple(self.anatomy.parts[f"{side}_foot"] for side in SIDES)
 
     @property
     def touch_names(self) -> list[str]:
@@ -247,15 +303,15 @@ class Body:
         return np.stack([np.linalg.norm(press, axis=1), np.linalg.norm(shear, axis=1)], axis=1).ravel()
 
     def gravity(self, data: mujoco.MjData) -> np.ndarray:
-        """Which way gravity pulls in each of GRAVITY_PARTS' links: unit vectors, flattened."""
+        """Which way gravity pulls in each of GRAVITY_PARTS: unit vectors, flattened."""
         down = np.array([0.0, 0.0, -1.0])
         return np.concatenate(
-            [data.xmat[self.model.body(link).id].reshape(3, 3).T @ down for _, link in GRAVITY_PARTS]
+            [data.xmat[self.model.body(link).id].reshape(3, 3).T @ down for link in map(self.anatomy.parts.get, GRAVITY_PARTS)]
         )
 
     def measured(self, data: mujoco.MjData) -> np.ndarray:
-        """Measured joint angles in degrees, in joint order."""
-        return np.degrees(data.qpos[[j.qpos_adr for j in self.joints]])
+        """Measured joint angles in degrees (mm if it slides), in joint order."""
+        return data.qpos[[j.qpos_adr for j in self.joints]] * [j.scale for j in self.joints]
 
     def command(self, data: mujoco.MjData, values: np.ndarray) -> None:
         """Drive every motor: target angles (deg), stiffness (Nm/deg), damping
@@ -263,57 +319,35 @@ class Body:
         n = len(self.joints)
         angle, stiffness, damping, torque = values[:n], values[n : 2 * n], values[2 * n : 3 * n], values[3 * n :]
         actuators = [j.actuator for j in self.joints]
-        per_rad = np.degrees(1.0)
+        per_rad = np.array([j.scale for j in self.joints])
         self.model.actuator_gainprm[actuators, 0] = stiffness * per_rad
         self.model.actuator_biasprm[actuators, 0] = torque
         self.model.actuator_biasprm[actuators, 1] = -stiffness * per_rad
         self.model.actuator_biasprm[actuators, 2] = -damping * per_rad
-        data.ctrl[actuators] = np.radians(angle)
+        data.ctrl[actuators] = angle / per_rad
 
 
-def _urdf_text() -> tuple[str, dict[str, tuple[float, float]]]:
+def _urdf_text(robot: Robot, hand: Hand) -> tuple[str, dict[str, tuple[float, float]]]:
     """The URDF as MuJoCo can read it, and each joint's (torque, speed) limit.
 
     In-memory edits only: point MuJoCo at the mesh folder, keep visual meshes,
     use the STL twin of each Collada visual (MuJoCo cannot read Collada), and
-    drop the Collada material names, which repeat and carry no colour."""
-    text = MODEL_PATH.read_text()
+    drop the materials if they are Collada's."""
+    path = robot.urdf(hand)
+    text = path.read_text()
     limits = {
-        name: (float(effort), float(velocity))
-        for name, effort, velocity in re.findall(
-            r'<joint name="([^"]+)" type="revolute">.*?effort="([^"]+)" velocity="([^"]+)"', text, re.S
-        )
+        joint.get("name"): (float(limit.get("effort")), float(limit.get("velocity")))
+        for joint in ElementTree.fromstring(text).findall("joint")
+        if (limit := joint.find("limit")) is not None
     }
-    text = re.sub(
-        r"<compiler[^>]*/>",
-        f'<compiler meshdir="{MODEL_DIR}" strippath="false" discardvisual="false" fusestatic="false"/>',
-        text,
-    )
+    text = re.sub(r"<mujoco>.*?</mujoco>", "", text, flags=re.S)
+    compiler = f'<compiler meshdir="{path.parent}" strippath="false" discardvisual="false" fusestatic="false"/>'
+    text = re.sub(r"(<robot[^>]*>)", lambda tag: f"{tag[1]}<mujoco>{compiler}</mujoco>", text, count=1)
     text = re.sub(r'filename="([^"]+)\.dae"', r'filename="\1.stl"', text)
-    text = re.sub(r"<material[^>]*/>", "", text)
-    text = re.sub(r"<material[^>]*>.*?</material>", "", text, flags=re.S)
+    if not robot.materials:
+        text = re.sub(r"<material[^>]*/>", "", text)
+        text = re.sub(r"<material[^>]*>.*?</material>", "", text, flags=re.S)
     return text, limits
-
-
-def _finger(name: str) -> tuple[float, float, float, float] | None:
-    """(stiffness, armature, damping, frictionloss) for a finger joint, else None."""
-    part = name.split("_", 1)[1] if name.startswith(("left_", "right_")) else name
-    if not part.startswith(("thumb", "index", "middle", "ring", "pinky")):
-        return None
-    if part == "pinky_CMC":
-        kind = "PCMC"
-    elif "CMC" in part:
-        kind = "CMC"
-    elif "MCP" in part:
-        kind = "MCP"
-    elif part.endswith("DIP"):
-        kind = "DIP"
-    else:  # PIP, and the thumb's single IP joint
-        kind = "PIP"
-    kp, armature, damping, friction = FINGER_KINDS[kind]
-    if kp is None:
-        kp = FINGER_KP.get(part) or FINGER_KP[part.split("_", 1)[1]]
-    return kp, armature, damping, friction
 
 
 def _add_stage(spec: mujoco.MjSpec) -> None:
@@ -350,90 +384,137 @@ def _add_stage(spec: mujoco.MjSpec) -> None:
     spec.visual.rgba.haze = [0.93, 0.94, 0.96, 1]
 
 
-def _add_outside_camera(spec: mujoco.MjSpec) -> None:
+def _add_outside_camera(spec: mujoco.MjSpec, pelvis: str, height: float) -> None:
     """The third-person view: follows the pelvis's position, keeps its own direction."""
-    position, target = np.array(OUTSIDE_POS), np.array(OUTSIDE_TARGET)
+    position, target = outside_view(height)
     forward = (target - position) / np.linalg.norm(target - position)
     right = np.cross(forward, [0.0, 0.0, 1.0])
     right /= np.linalg.norm(right)
     up = np.cross(right, forward)
-    spec.body(PELVIS).add_camera(
+    spec.body(pelvis).add_camera(
         name=OUTSIDE_CAMERA,
         mode=mujoco.mjtCamLight.mjCAMLIGHT_TRACK,
-        pos=list(position - [0.0, 0.0, PELVIS_HEIGHT]),
+        pos=list(position),
         xyaxes=[*right, *up],
         fovy=OUTSIDE_FOVY,
     )
 
 
-def _add_head_camera(spec: mujoco.MjSpec) -> None:
+def outside_view(height: float) -> tuple[np.ndarray, np.ndarray]:
+    """Where the outside camera is and the point it looks at, from a pelvis `height` up."""
+    size = height / OUTSIDE_PELVIS_HEIGHT
+    down = [0.0, 0.0, OUTSIDE_PELVIS_HEIGHT]
+    return (np.array(OUTSIDE_POS) - down) * size, (np.array(OUTSIDE_TARGET) - down) * size
+
+
+def _add_head_camera(spec: mujoco.MjSpec, robot: Robot) -> None:
     """The agent's eyes: in the face, looking straight ahead."""
     # MuJoCo cameras look along their -z: here x is right (-y), y is up (+z), z is back (-x).
-    spec.body(CAMERA_LINK).add_camera(
-        name=CAMERA_NAME, pos=CAMERA_POS, xyaxes=[0, -1, 0, 0, 0, 1], fovy=CAMERA_FOVY
+    spec.body(robot.head).add_camera(
+        name=CAMERA_NAME, pos=list(robot.face), xyaxes=[0, -1, 0, 0, 0, 1], fovy=CAMERA_FOVY
     )
 
 
-def _set_up_hands(spec: mujoco.MjSpec) -> None:
-    """Contact settings from the Menagerie hand: soft fingertip pads, and no
-    contact between hand parts that touch at rest."""
-    for side in ("left", "right"):
-        for a, b in HAND_EXCLUDES:
+def _set_up_hands(spec: mujoco.MjSpec, hand: Hand) -> None:
+    """Soft fingertip pads, and no contact between hand parts that touch at rest."""
+    for side in SIDES:
+        for a, b in hand.excludes:
             spec.add_exclude(bodyname1=f"{side}_{a}", bodyname2=f"{side}_{b}")
     for geom in spec.geoms:
-        if geom.contype and geom.parent.name.endswith("_elastomer"):
+        if hand.pads and geom.contype and geom.parent.name.endswith(hand.pads):
             geom.solref = [0.06, 0.9]
 
 
-def _add_motors(spec: mujoco.MjSpec, limits: dict[str, tuple[float, float]], full: bool) -> None:
+def _make_solid(spec: mujoco.MjSpec, anatomy: Anatomy) -> None:
+    """Some makers leave a part, like a rigid hand or the pelvis, without a collision
+    shape, and it would pass through everything. Where a whole patch of skin has none,
+    its visual meshes stand in."""
+    for links in anatomy.skin.values():
+        geoms = [geom for link in links for geom in spec.body(link).geoms]
+        if not any(geom.contype for geom in geoms):
+            for geom in geoms:
+                geom.contype = geom.conaffinity = 1
+
+
+def _add_motors(spec: mujoco.MjSpec, limits: dict[str, tuple[float, float]], hand: Hand, fingers: frozenset[str]) -> None:
     for joint in spec.joints:
-        if joint.type != mujoco.mjtJoint.mjJNT_HINGE:
+        if joint.type not in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE):
             continue
-        if not full and any(part in joint.name for part in LEG_PARTS):
-            continue
-        finger = _finger(joint.name)
-        if finger:
-            kp, joint.armature, joint.damping[0], joint.frictionloss = finger
-            dampratio = FINGER_DAMPRATIO
-        else:
-            effort, _ = limits[joint.name]
-            kp = effort / FULL_TORQUE_ERROR
-            joint.armature, joint.frictionloss = BODY_ARMATURE, BODY_FRICTIONLOSS
-            dampratio = BODY_DAMPRATIO
         effort, _ = limits[joint.name]
+        if joint.parent.name in fingers:
+            motor = hand.motor(joint.name, effort, joint.type == mujoco.mjtJoint.mjJNT_SLIDE)
+            joint.damping[0] = motor.damping
+        else:
+            motor = Motor(effort / FULL_TORQUE_ERROR, BODY_ARMATURE, 0.0, BODY_FRICTIONLOSS, BODY_DAMPRATIO)
+        joint.armature, joint.frictionloss = motor.armature, motor.frictionloss
         actuator = spec.add_actuator(name=joint.name, target=joint.name)
         actuator.trntype = mujoco.mjtTrn.mjTRN_JOINT
-        actuator.set_to_position(kp=kp, dampratio=dampratio)
+        actuator.set_to_position(kp=motor.stiffness, dampratio=motor.dampratio)
         actuator.inheritrange = 1
         actuator.forcelimited = mujoco.mjtLimited.mjLIMITED_TRUE
         actuator.forcerange = [-effort, effort]
 
 
+def _standing_height(spec: mujoco.MjSpec, feet: list[str]) -> float:
+    """How high the pelvis is with the soles on the floor at the zero pose, to the next
+    centimetre up, so the robot starts just clear of the floor."""
+    model = spec.copy().compile()
+    data = mujoco.MjData(model)
+    mujoco.mj_forward(model, data)
+    lowest = min(_points(model, data, model.body(foot).id)[:, 2].min() for foot in feet)
+    return math.ceil(-lowest * 100) / 100
+
+
+def _points(model: mujoco.MjModel, data: mujoco.MjData, link: int) -> np.ndarray:
+    """The outline of a link's collision shapes, in world axes: mesh corners, or the
+    corners of the box around a plain shape."""
+    out = []
+    for geom in range(model.ngeom):
+        if model.geom_bodyid[geom] != link or not model.geom_contype[geom]:
+            continue
+        mesh = model.geom_dataid[geom]
+        if model.geom_type[geom] == mujoco.mjtGeom.mjGEOM_MESH:
+            start = model.mesh_vertadr[mesh]
+            corners = model.mesh_vert[start : start + model.mesh_vertnum[mesh]]
+        else:
+            centre, half = model.geom_aabb[geom].reshape(2, 3)
+            corners = centre + half * np.array(np.meshgrid([-1, 1], [-1, 1], [-1, 1])).reshape(3, -1).T
+        out.append(corners @ data.geom_xmat[geom].reshape(3, 3).T + data.geom_xpos[geom])
+    return np.concatenate(out)
+
+
 def load_body(
-    build_scene: Callable[[mujoco.MjSpec], None] | None = None, full: bool = False
+    build_scene: Callable[[mujoco.MjSpec], None] | None = None,
+    full: bool = False,
+    robot: str = DEFAULT_ROBOT,
+    hands: str | None = None,
 ) -> Body:
-    """Load the body, pinned upper half or free-standing whole. `build_scene` may
-    add objects around it."""
-    text, limits = _urdf_text()
+    """Load a robot from robots.py, its pinned upper half or free-standing whole.
+    `build_scene` may add objects around it."""
+    robot, hand = pick(robot, hands)
+    text, limits = _urdf_text(robot, hand)
     spec = mujoco.MjSpec.from_string(text)
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     spec.option.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
     spec.option.impratio = 10
+    anatomy = _anatomy(spec, robot, hand)
 
-    pelvis = spec.body(PELVIS)
-    pelvis.pos = [0, 0, PELVIS_HEIGHT]
+    pelvis = spec.body(robot.pelvis)
+    height = _standing_height(spec, [anatomy.parts[f"{side}_foot"] for side in SIDES])
+    pelvis.pos = [0, 0, height]
     if full:
         pelvis.add_freejoint(name=FREE_JOINT)
     else:
         for joint in list(spec.joints):
-            if any(part in joint.name for part in LEG_PARTS):
+            if joint.parent.name in anatomy.legs:
                 spec.delete(joint)
 
-    _add_motors(spec, limits, full)
-    _set_up_hands(spec)
+    _add_motors(spec, limits, hand, anatomy.fingers)
+    _set_up_hands(spec, hand)
+    _make_solid(spec, anatomy)
     _add_stage(spec)
-    _add_head_camera(spec)
-    _add_outside_camera(spec)
+    _add_head_camera(spec, robot)
+    _add_outside_camera(spec, robot.pelvis, height)
     if build_scene:
         build_scene(spec)
     model = spec.compile()
@@ -442,66 +523,62 @@ def load_body(
     for actuator in range(model.nu):
         joint_id = model.actuator_trnid[actuator, 0]
         name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, joint_id)
-        lower, upper = np.degrees(model.jnt_range[joint_id])
-        per_deg = np.radians(1.0)
+        slides = model.jnt_type[joint_id] == mujoco.mjtJoint.mjJNT_SLIDE
+        per_unit = 0.001 if slides else np.radians(1.0)
+        lower, upper = model.jnt_range[joint_id] * 1000 if slides else np.degrees(model.jnt_range[joint_id])
         joints.append(
             Joint(
                 name=name.removesuffix("_joint"),
                 lower=float(lower),
                 upper=float(upper),
-                max_velocity=float(np.degrees(limits[name][1])),
+                max_velocity=float(limits[name][1] * 1000 if slides else np.degrees(limits[name][1])),
                 qpos_adr=int(model.jnt_qposadr[joint_id]),
                 actuator=actuator,
                 max_torque=float(model.actuator_forcerange[actuator, 1]),
-                stiffness=float(model.actuator_gainprm[actuator, 0] * per_deg),
-                damping=float(-model.actuator_biasprm[actuator, 2] * per_deg),
+                stiffness=float(model.actuator_gainprm[actuator, 0] * per_unit),
+                damping=float(-model.actuator_biasprm[actuator, 2] * per_unit),
+                slides=bool(slides),
             )
         )
     base_adr = int(model.jnt_qposadr[model.joint(FREE_JOINT).id]) if full else None
-    return Body(model=model, joints=tuple(joints), base_adr=base_adr, touch_patches=_touch_patches(model))
+    return Body(model, tuple(joints), base_adr, _touch_patches(model, anatomy, hand), robot, hand, anatomy, height)
 
 
-def _touch_patches(model: mujoco.MjModel) -> tuple[TouchPatch, ...]:
-    names = [model.body(i).name for i in range(model.nbody)]
+def _touch_patches(model: mujoco.MjModel, anatomy: Anatomy, hand: Hand) -> tuple[TouchPatch, ...]:
     patches = []
-    for side in ("left", "right"):
-        for finger in FINGERS:
-            links = [(i, n) for i, n in enumerate(names) if n.startswith(f"{side}_{finger}_")]
-            tip = frozenset(i for i, n in links if n.endswith(FINGERTIP_LINKS))
-            base = frozenset(i for i, _ in links) - tip
-            patches.append(TouchPatch(f"touch_{side}_{finger}_tip", tip))
-            patches.append(TouchPatch(f"touch_{side}_{finger}_base", base))
-        patches.append(TouchPatch(f"touch_{side}_palm", frozenset({model.body(f"{side}_{PALM}").id})))
-    for side in ("left", "right"):
-        foot = model.body(f"{side}_{FOOT}").id
-        middle = _sole_middle(model, foot)
-        for part in ("heel", "toe"):
-            patches.append(
-                TouchPatch(f"touch_{side}_{part}", frozenset({foot}), (foot, middle), part == "heel")
-            )
-    patches.append(TouchPatch("touch_head", frozenset({model.body(HEAD).id, model.body("head_pitch_link").id})))
-    for link, front, rear in ((TORSO, "chest", "back"), (PELVIS, "pelvis_front", "pelvis_back")):
-        body = model.body(link).id
-        middle = float(model.body_ipos[body][0])  # front to back at the centre of mass
-        for part, is_rear in ((front, False), (rear, True)):
-            patches.append(TouchPatch(f"touch_{part}", frozenset({body}), (body, middle), is_rear))
-    for side in ("left", "right"):
-        for patch, links in LIMB_PATCHES.items():
-            ids = frozenset(model.body(f"{side}_{link}").id for link in links)
-            patches.append(TouchPatch(f"touch_{side}_{patch}", ids))
+
+    def add(skin: str) -> None:
+        if skin in anatomy.skin:
+            patches.append(TouchPatch(f"touch_{skin}", frozenset(model.body(link).id for link in anatomy.skin[skin])))
+
+    def add_split(skin: str, middle: float, rear: str, front: str) -> None:
+        links = frozenset(model.body(link).id for link in anatomy.skin[skin])
+        split = (model.body(anatomy.parts[skin]).id, middle)
+        order = ((rear, True), (front, False)) if skin.endswith("foot") else ((front, False), (rear, True))
+        for name, is_rear in order:
+            patches.append(TouchPatch(f"touch_{name}", links, split, is_rear))
+
+    for side in SIDES:
+        for finger in hand.fingers:
+            add(f"{side}_{finger}_tip")
+            add(f"{side}_{finger}_base")
+        add(f"{side}_palm")
+    for side in SIDES:
+        foot = model.body(anatomy.parts[f"{side}_foot"]).id
+        add_split(f"{side}_foot", _sole_middle(model, foot), f"{side}_heel", f"{side}_toe")
+    add("head")
+    for part, front, rear in (("torso", "chest", "back"), ("pelvis", "pelvis_front", "pelvis_back")):
+        middle = float(model.body_ipos[model.body(anatomy.parts[part]).id][0])  # front to back at the centre of mass
+        add_split(part, middle, rear, front)
+    for side in SIDES:
+        for limb in LIMBS:
+            add(f"{side}_{limb}")
     return tuple(patches)
 
 
 def _sole_middle(model: mujoco.MjModel, foot: int) -> float:
     """Halfway along the foot's collision shape, front to back, in the foot's frame."""
-    xs = []
-    for geom in range(model.ngeom):
-        if model.geom_bodyid[geom] != foot or not model.geom_contype[geom]:
-            continue
-        mesh = model.geom_dataid[geom]
-        verts = model.mesh_vert[model.mesh_vertadr[mesh] : model.mesh_vertadr[mesh] + model.mesh_vertnum[mesh]]
-        rotation = np.zeros(9)
-        mujoco.mju_quat2Mat(rotation, model.geom_quat[geom])
-        xs.append((verts @ rotation.reshape(3, 3).T + model.geom_pos[geom])[:, 0])
-    xs = np.concatenate(xs)
+    data = mujoco.MjData(model)
+    mujoco.mj_kinematics(model, data)
+    xs = (_points(model, data, foot) - data.xpos[foot]) @ data.xmat[foot].reshape(3, 3)[:, 0]
     return float((xs.min() + xs.max()) / 2)

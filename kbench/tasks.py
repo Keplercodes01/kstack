@@ -10,7 +10,6 @@ from typing import Callable
 
 import numpy as np
 from kstack import DATA
-from kstack.body import FOOT
 from kstack.scenes import PREFIX
 from kstack.world import World
 
@@ -40,7 +39,7 @@ def fallen(world: World) -> bool:
     """Some part of the robot other than its feet touches the floor."""
     model, data = world.model, world.data
     floor = model.geom("floor").id
-    feet = {model.body(f"{side}_{FOOT}").id for side in ("left", "right")}
+    feet = {model.body(foot).id for foot in world.body.feet}
     for contact in data.contact[: data.ncon]:
         if floor not in (contact.geom1, contact.geom2):
             continue
