@@ -11,8 +11,6 @@ import time
 import mujoco
 from PIL import Image
 
-from kstack.body import PELVIS
-
 FPS = 30
 WIDTH, HEIGHT = 960, 540
 JPEG_QUALITY = 80
@@ -45,10 +43,12 @@ class Video:
             self._renderer.scene.flags[flag] = False
         camera = mujoco.MjvCamera()
         camera.type = mujoco.mjtCamera.mjCAMERA_TRACKING
-        camera.trackbodyid = model.body(PELVIS).id
+        camera.trackbodyid = model.body(world.body.pelvis).id
         camera.distance, camera.azimuth, camera.elevation = DISTANCE, AZIMUTH, ELEVATION
         self._camera = camera
         self._next = 0.0
+        with self.changed:
+            self.frame = None  # the last world's: a page must not see it as this one's
 
     def close(self) -> None:
         if self._renderer is not None:

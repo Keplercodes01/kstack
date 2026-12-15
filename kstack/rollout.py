@@ -80,6 +80,8 @@ class Rollout:
     def _write_meta(self) -> None:
         meta = {
             "scene": self.scene.name,
+            "robot": self.body.robot.label,
+            "hands": self.body.hand.label,
             "body": "full" if self.body.full else "upper",
             "joints": len(self.body.joints),
             "markers": self.scene.markers,

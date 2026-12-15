@@ -38,7 +38,15 @@ kstack updates itself: when you open it, it installs the latest release first, i
 
 ## How it works
 
-- **Body.** A Unitree H2 Plus humanoid with Sharpa Wave five-finger hands, simulated in MuJoCo. Unitree's URDF is loaded untouched and edited in memory. Each joint gets a motor with the same law as the real H2's: torque = stiffness × (target − angle) − damping × speed + torque, capped at the rated torque. `--body full` (the default, 75 joints) stands on its own and can fall; `--body upper` (63 joints) pins the pelvis.
+- **Body.** A humanoid simulated in MuJoCo, picked with `--robot` and `--hands` or from the console's dropdowns:
+
+  | `--robot` | `--hands` (the first is the default) | Joints |
+  |---|---|---|
+  | `h2_plus`: Unitree H2 Plus, 1.8 m (default) | `sharpa`: Sharpa Wave, five fingers | 75 |
+  | `h2`: Unitree H2, 1.8 m | `rigid`: no moving fingers | 31 |
+  | `g1`: Unitree G1, 1.3 m, no neck | `dex3`: Dex3, three fingers; `dex1`: Dex1 gripper; `rigid`: no moving fingers | 43, 33, 29 |
+
+  The maker's URDF is loaded untouched and edited in memory. Each joint gets a motor: torque = stiffness × (target − angle) − damping × speed + torque, capped at the rated torque. `--body full` (the default) stands on its own and can fall; `--body upper` pins the pelvis and freezes the legs. Nothing outside `kstack/robots.py` knows which robot it is, so adding one means putting its files in `models/` and describing it there: its key links, its face and its hands.
 - **The world never stops.** It runs in real time at 1× from the moment it starts, while the agent thinks, writes and looks. A real robot doesn't pause for its brain, so this one doesn't either.
 - **The motion file.** The agent edits `motion.traj` with its normal file tools. Saving puts it into effect within about 0.2 s, while the robot moves:
 
@@ -48,7 +56,7 @@ kstack updates itself: when you open it, it installs the latest release first, i
   ```
 
   Absolute times in seconds, only the channels that change, straight lines between rows. A joint's name sets its target angle in degrees; `.stiffness`, `.damping` and `.torque` drive its motor. Rows whose time has passed are skipped. Every save is checked against joint limits, speed limits and motor ranges; a file that fails is not taken, and the previous plan keeps playing.
-- **Feedback is raw.** Every 0.1 s the world records what each motor was aiming for (`plan`) and where each joint really was (`real`), plus touch on 39 patches of skin covering the whole body, each as a pressing and a shear force (fingertips and finger bases, palms, heels, toes, head, chest, back, pelvis, upper arms, forearms, thighs, shins), which way gravity pulls in the pelvis, torso, head, palms and feet, and, for the full body, the pelvis tilt and height. Both cameras take a frame every 0.5 s:
+- **Feedback is raw.** Every 0.1 s the world records what each motor was aiming for (`plan`) and where each joint really was (`real`), plus touch on patches of skin covering the whole body (39 on the H2 Plus), each as a pressing and a shear force (fingertips and finger bases, palms, heels, toes, head, chest, back, pelvis, upper arms, forearms, thighs, shins), which way gravity pulls in the pelvis, torso, head, palms and feet, and, for the full body, the pelvis tilt and height. Both cameras take a frame every 0.5 s:
 
   ```
   @ 12.1 plan right_elbow 30.0
@@ -56,7 +64,7 @@ kstack updates itself: when you open it, it installs the latest release first, i
   ```
 
   Nothing is compared, flagged or scored for the agent. It reads the gap between plan and real, and the pictures, and works out what went wrong itself.
-- **Senses.** The agent sees through two cameras: one in the face, at eye height, which turns with the neck, and an outside third-person camera that follows the robot from the front left and above, so it can see its whole body in the world. It picks one per look and switches as it likes. It knows its body from a plain-text description: every link, joint axis, limit, mass and motor.
+- **Senses.** The agent sees through two cameras: one in the face, at eye height, which turns with the neck (or, on a robot without one, the waist), and an outside third-person camera that follows the robot from the front left and above, so it can see its whole body in the world. It picks one per look and switches as it likes. It knows its body from a plain-text description: every link, joint axis, limit, mass and motor.
 
 The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to start soon rather than pad the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, to measure its own delay from the times in its replies, and never to give up: it has no choice but to try.
 
@@ -79,7 +87,7 @@ The agent reaches the robot only through an MCP server over HTTP:
 The easiest way to drive the robot (see [Install](#install)). `kstack`, or the kstack app on a Mac, starts the world and opens a page in your browser, where you prompt the agent and watch it work:
 
 ```
-kstack [--scene <scene.xml>] [--body full|upper] [--host 0.0.0.0]
+kstack [--scene <scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body full|upper] [--host 0.0.0.0]
 ```
 
 In a clone, `.venv/bin/python -m console` does the same, without making the app.
@@ -88,7 +96,7 @@ The world starts at once and never pauses. Each request goes to the same agent c
 
 - Pick the model and effort for each request. Switching keeps the conversation, unless the new model runs in another CLI: then a new conversation starts, in the same world.
 - The page shows a camera that follows the robot, next to what the agent says, thinks and does: its looks with the pictures it saw, and its edits to the motion file.
-- Stop interrupts the agent; the world runs on. New world is the only reset; picking another body starts one too. Ctrl-C in the terminal quits.
+- Stop interrupts the agent; the world runs on. New world is the only reset; picking another robot, body or hands starts one too. Ctrl-C in the terminal quits.
 - `--host 0.0.0.0` lets others on your network open the page. Anyone who can open it can also send requests, on your login.
 
 ## Running it
@@ -98,7 +106,8 @@ Requires Python 3.11+. On macOS the viewer needs `mjpython`, which comes with Mu
 ```
 python3 -m venv .venv && .venv/bin/pip install "mujoco>=4.0" "mcp>=2.0" pillow
 .venv/bin/mjpython -m kstack serve --workspace ~/dev/kstack-agents/claude-code \
-    [--scene <scene.xml>] [--body full|upper] [--window N] [--rollouts DIR] [--headless]
+    [--scene <scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body full|upper] \
+    [--window N] [--rollouts DIR] [--headless]
 ```
 
 Then point an agent at `http://127.0.0.1:8765/mcp` from its own folder, outside this repository, so it can't read or edit the harness. For Claude Code, put this in that folder's `.mcp.json`:
@@ -132,7 +141,8 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 
 | File | What it holds |
 |---|---|
-| `kstack/body.py` | Loads the model and builds either body form: motors, touch, gravity, cameras |
+| `kstack/robots.py` | The robots and their hands: what can't be worked out from their URDFs |
+| `kstack/body.py` | Loads any of them and builds either body form: motors, touch, gravity, cameras |
 | `kstack/motion.py` | Parses and checks the motion file, builds the paths |
 | `kstack/world.py` | The real-time loop: physics, taking saved files, recording, the feedback format |
 | `kstack/tools.py` | The three tools and the agent's guide |
@@ -165,4 +175,4 @@ Each trial adds one line to `results/<date>.jsonl` with:
 
 ## License
 
-MIT, see `LICENSE`. The robot model in `models/unitree_h2_plus/` is Unitree's, under its own BSD-3-Clause license (`models/unitree_h2_plus/LICENSE`). The finger stiffness and contact settings follow Google DeepMind's [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) model of the same hand (Apache-2.0).
+MIT, see `LICENSE`. The robot models in `models/` are Unitree's, under their own BSD-3-Clause license (a `LICENSE` in each folder). The Sharpa hand's finger stiffness and contact settings follow Google DeepMind's [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) model of the same hand (Apache-2.0).
