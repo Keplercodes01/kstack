@@ -9,9 +9,10 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from console.__main__ import OFFERED, choose_robot
+from console.__main__ import OFFERED, choose
 from kstack.body import GRAVITY_NAMES, load_body
 from kstack.robots import ROBOTS, pick
+from kstack.scenes import WORLDS
 from kstack.tools import Tools
 from kstack.world import World
 
@@ -152,22 +153,25 @@ class Picking(unittest.TestCase):
 
 
 class ConsoleChoice(unittest.TestCase):
-    now = {"robot": "g1", "hands": "dex1", "body": "upper"}
+    now = {"world": "grab", "robot": "g1", "hands": "dex1", "body": "upper"}
+
+    def choose(self, asked: dict) -> dict | None:
+        return choose(self.now, asked, WORLDS)
 
     def test_the_page_offers_every_robot_with_its_own_hands(self):
         self.assertEqual({name: list(robot["hands"]) for name, robot in OFFERED.items()}, {n: list(r.hands) for n, r in ROBOTS.items()})
 
     def test_new_world_keeps_the_choice_and_a_dropdown_changes_its_part(self):
-        self.assertEqual(choose_robot(self.now, {}), self.now)
-        self.assertEqual(choose_robot(self.now, {"hands": "rigid"}), {**self.now, "hands": "rigid"})
-        self.assertEqual(choose_robot(self.now, {"body": "full"}), {**self.now, "body": "full"})
+        self.assertEqual(self.choose({}), self.now)
+        for part, value in (("world", "steps"), ("hands", "rigid"), ("body", "full")):
+            self.assertEqual(self.choose({part: value}), {**self.now, part: value})
 
     def test_another_robot_comes_with_its_own_hands(self):
-        self.assertEqual(choose_robot(self.now, {"robot": "h2_plus"}), {"robot": "h2_plus", "hands": "sharpa", "body": "upper"})
+        self.assertEqual(self.choose({"robot": "h2_plus"}), {**self.now, "robot": "h2_plus", "hands": "sharpa"})
 
     def test_nonsense_is_refused(self):
-        for asked in ({"robot": "atlas"}, {"hands": "sharpa"}, {"body": "half"}, {"robot": ["g1"]}, {"hands": {}}):
-            self.assertIsNone(choose_robot(self.now, asked), asked)
+        for asked in ({"world": "moon"}, {"world": "/etc/passwd"}, {"robot": "atlas"}, {"hands": "sharpa"}, {"body": "half"}, {"robot": ["g1"]}, {"hands": {}}):
+            self.assertIsNone(self.choose(asked), asked)
 
 
 if __name__ == "__main__":

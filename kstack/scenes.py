@@ -1,7 +1,7 @@
 """Scenes: the world around the robot, loaded from a MuJoCo XML file.
 
-kstack ships one scene, scenes/primary.xml. Without one, the robot stands on an empty
-floor. A scene file is plain MJCF, in world coordinates (metres, x forward,
+kstack ships the scenes in WORLDS, each for testing something else. Without one, the
+robot stands on an empty floor. A scene file is plain MJCF, in world coordinates (metres, x forward,
 y left, z up; the robot stands at the origin and the floor is at z = 0):
 
     <mujoco model="primary">
@@ -32,6 +32,15 @@ from typing import Callable
 
 import mujoco
 
+from . import DATA
+
+# The scenes in scenes/, by file name, and what the console calls them.
+WORLDS = {
+    "plain": "Plain",  # a flat floor with marks: standing, turning, walking
+    "grab": "Grab",  # objects on a table within reach: the hands, without a walk first
+    "steps": "Steps",  # a step, stairs and a ramp: balance and placing the feet
+    "primary": "Room",  # everything together; kbench's world
+}
 PREFIX = "scene/"  # scene names inside the model, so they never clash with the robot's
 
 
@@ -51,6 +60,11 @@ class Scene:
 
 
 EMPTY = Scene(name="empty", build=lambda spec: None)
+
+
+def scene_file(name: str) -> Path:
+    """The file of one of WORLDS, by its name, or any other scene file by its path."""
+    return DATA / "scenes" / f"{name}.xml" if name in WORLDS else Path(name)
 
 
 def load_scene(path: Path | str | None) -> Scene:

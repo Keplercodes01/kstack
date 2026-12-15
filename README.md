@@ -87,16 +87,17 @@ The agent reaches the robot only through an MCP server over HTTP:
 The easiest way to drive the robot (see [Install](#install)). `kstack`, or the kstack app on a Mac, starts the world and opens a page in your browser, where you prompt the agent and watch it work:
 
 ```
-kstack [--scene <scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body full|upper] [--host 0.0.0.0]
+kstack [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body full|upper] [--host 0.0.0.0]
 ```
 
 In a clone, `.venv/bin/python -m console` does the same, without making the app.
 
 The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's three tools plus reading and editing files in that folder and no shell, as in the benchmark.
 
+- Pick the world, the robot, its body and its hands at the top of the page. Each change starts a new world, and the suggested requests fit the world you picked.
 - Pick the model and effort for each request. Switching keeps the conversation, unless the new model runs in another CLI: then a new conversation starts, in the same world.
 - The page shows a camera that follows the robot, next to what the agent says, thinks and does: its looks with the pictures it saw, and its edits to the motion file.
-- Stop interrupts the agent; the world runs on. New world is the only reset; picking another robot, body or hands starts one too. Ctrl-C in the terminal quits.
+- Stop interrupts the agent; the world runs on. New world is the only reset. Ctrl-C in the terminal quits.
 - `--host 0.0.0.0` lets others on your network open the page. Anyone who can open it can also send requests, on your login.
 
 ## Running it
@@ -106,7 +107,7 @@ Requires Python 3.11+. On macOS the viewer needs `mjpython`, which comes with Mu
 ```
 python3 -m venv .venv && .venv/bin/pip install "mujoco>=4.0" "mcp>=2.0" pillow
 .venv/bin/mjpython -m kstack serve --workspace ~/dev/kstack-agents/claude-code \
-    [--scene <scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body full|upper] \
+    [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body full|upper] \
     [--window N] [--rollouts DIR] [--headless]
 ```
 
@@ -133,7 +134,16 @@ Other commands:
 
 In the viewer, double-click an object to select it, then hold Ctrl and drag with the right mouse button to pull it.
 
-**Scenes** are plain MuJoCo XML files in world coordinates, passed with `--scene`; `scenes/primary.xml` is the one world all the tests run in: a room-sized space with the robot in the middle and a station in each direction, so most tasks start with a walk. Ahead, a table with a red cube, a green target square, a yellow can and a blue bowl, and a bin beside it; to the right, a platform to step onto and a shelf with a box and a book; to the left, a football and a goal; behind, a stool to sit on and a coffee table with three blocks to stack. Without one the robot stands on an empty floor. Every free body in the scene becomes a tracked object, never shown to the agent.
+**Worlds.** Four come with kstack, each for testing something the others don't. Pick one with `--scene <name>` or from the console's WORLD dropdown:
+
+| `--scene` | What's in it | What it tests |
+|---|---|---|
+| `plain` | A flat floor with lines at 1, 2 and 3 m and three coloured circles | Standing, squatting, turning, walking |
+| `grab` | A table within reach: a can, two cubes, a ball and a bowl | The hands, without a walk first; works with the upper body |
+| `steps` | A 10 cm step, a staircase and a 10° ramp | Balance and placing the feet |
+| `primary` (the Room; the console's default) | A table, a shelf, a platform, a football and a goal, a stool, and blocks to stack, a short walk away in each direction | Everything together |
+
+`--scene` also takes any plain MuJoCo XML file in world coordinates. Every free body in it becomes a tracked object, never shown to the agent. Without a scene, `serve` and `play` give an empty floor.
 
 **Rollouts** are off unless you pass `--rollouts DIR`. Then each run is recorded as it happens: commands, every plan and real reading, every saved version of the motion file, the camera frames, and the true object poses. That is about 6 MB per 100 s, mostly frames.
 
@@ -148,7 +158,7 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 | `kstack/tools.py` | The three tools and the agent's guide |
 | `kstack/server.py` | The MCP server |
 | `kstack/spec.py` | The body description text |
-| `kstack/scenes.py` | Loads a scene from an XML file |
+| `kstack/scenes.py` | The worlds that come with kstack; loads one, or any other, from its XML file |
 | `kstack/rollout.py` | Writes a rollout as the world runs |
 | `kstack/__main__.py` | `serve` and `play` |
 | `kbench/` | The benchmark: tasks and their checks, the agents it runs, one trial |
@@ -163,7 +173,7 @@ kbench runs a task with a model and judges it from the sim's true state, which t
 
 The model's name picks its agent, which must be installed and signed in as for the console: `claude-*` runs in Claude Code, `gpt-*` in Codex (for example `gpt-6.3-astra`), `gemini-*` in Antigravity (for example `gemini-4-hydrogen`).
 
-A trial starts a fresh world, then runs the agent (`claude -p`, `codex exec` or `agy -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's three tools plus reading and editing files inside that folder. It gets no shell, none of your own settings for its CLI and no memory, so it works out its kinematics on the fly. One difference remains: Codex's models call every tool from inside a JavaScript sandbox (no files, no network), so a Codex agent can compute with code, where the others can't; it also has no tool to read a file, only to patch one. Antigravity shows its agent the robot's tools by name only, so the agent may also read the tools' descriptions from Antigravity's own data folder; it keeps a task list too. Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
+A trial starts a fresh world, the Room with the H2 Plus, then runs the agent (`claude -p`, `codex exec` or `agy -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's three tools plus reading and editing files inside that folder. It gets no shell, none of your own settings for its CLI and no memory, so it works out its kinematics on the fly. One difference remains: Codex's models call every tool from inside a JavaScript sandbox (no files, no network), so a Codex agent can compute with code, where the others can't; it also has no tool to read a file, only to patch one. Antigravity shows its agent the robot's tools by name only, so the agent may also read the tools' descriptions from Antigravity's own data folder; it keeps a task list too. Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
 
 Each trial adds one line to `results/<date>.jsonl` with:
 - the outcome: passed, failed, or void (the agent broke, or the sim fell behind real time)

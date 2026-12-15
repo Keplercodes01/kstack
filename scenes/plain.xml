@@ -1,0 +1,41 @@
+<!-- The plain world: a flat floor with nothing on it but paint, for standing,
+     squatting, waving, turning and walking. World coordinates, metres: x
+     forward, y left, z up. The robot starts on the home circle, facing +x.
+
+        ahead  (+x)         orange lines across the way at 1, 2 and 3 m
+        left   (+y, 2 m)    a blue circle
+        right  (-y, 2 m)    a yellow circle
+        behind (-x, 2 m)    a red circle
+
+     Sites in the worldbody are reference points. -->
+<mujoco model="plain">
+  <default>
+    <default class="paint">
+      <geom type="cylinder" size="0.30 0.0005" contype="0" conaffinity="0"/>
+    </default>
+    <default class="line">
+      <geom type="box" size="0.02 0.60 0.0005" contype="0" conaffinity="0" rgba="0.95 0.45 0.10 1"/>
+    </default>
+  </default>
+
+  <worldbody>
+    <light pos="0 0 4" dir="0 0 -1" diffuse="0.35 0.35 0.35" castshadow="false"/>
+
+    <geom name="home" class="paint" size="0.40 0.0005" pos="0 0 0.0005" rgba="0.55 0.55 0.62 1"/>
+    <site name="home" pos="0 0 0"/>
+
+    <geom name="line_1m" class="line" pos="1 0 0.0005"/>
+    <geom name="line_2m" class="line" pos="2 0 0.0005"/>
+    <geom name="line_3m" class="line" pos="3 0 0.0005"/>
+    <site name="line_1m" pos="1 0 0"/>
+    <site name="line_2m" pos="2 0 0"/>
+    <site name="line_3m" pos="3 0 0"/>
+
+    <geom name="blue_circle" class="paint" pos="0 2 0.0005" rgba="0.20 0.40 0.85 1"/>
+    <geom name="yellow_circle" class="paint" pos="0 -2 0.0005" rgba="0.95 0.80 0.15 1"/>
+    <geom name="red_circle" class="paint" pos="-2 0 0.0005" rgba="0.85 0.20 0.18 1"/>
+    <site name="blue_circle" pos="0 2 0"/>
+    <site name="yellow_circle" pos="0 -2 0"/>
+    <site name="red_circle" pos="-2 0 0"/>
+  </worldbody>
+</mujoco>
