@@ -94,9 +94,10 @@ In a clone, `.venv/bin/python -m console` does the same, without making the app.
 
 The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's three tools plus reading and editing files in that folder and no shell, as in the benchmark.
 
+- Pick the world, the robot, its body and its hands at the top of the page. Each change starts a new world, and the suggested requests fit the world you picked.
 - Pick the model and effort for each request. Switching keeps the conversation, unless the new model runs in another CLI: then a new conversation starts, in the same world.
 - The page shows a camera that follows the robot, next to what the agent says, thinks and does: its looks with the pictures it saw, and its edits to the motion file.
-- Stop interrupts the agent; the world runs on. New world is the only reset; picking another world, robot, body or hands starts one too. Ctrl-C in the terminal quits.
+- Stop interrupts the agent; the world runs on. New world is the only reset. Ctrl-C in the terminal quits.
 - `--host 0.0.0.0` lets others on your network open the page. Anyone who can open it can also send requests, on your login.
 
 ## Running it
@@ -172,7 +173,7 @@ kbench runs a task with a model and judges it from the sim's true state, which t
 
 The model's name picks its agent, which must be installed and signed in as for the console: `claude-*` runs in Claude Code, `gpt-*` in Codex (for example `gpt-6.3-astra`), `gemini-*` in Antigravity (for example `gemini-4-hydrogen`).
 
-A trial starts a fresh world, then runs the agent (`claude -p`, `codex exec` or `agy -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's three tools plus reading and editing files inside that folder. It gets no shell, none of your own settings for its CLI and no memory, so it works out its kinematics on the fly. One difference remains: Codex's models call every tool from inside a JavaScript sandbox (no files, no network), so a Codex agent can compute with code, where the others can't; it also has no tool to read a file, only to patch one. Antigravity shows its agent the robot's tools by name only, so the agent may also read the tools' descriptions from Antigravity's own data folder; it keeps a task list too. Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
+A trial starts a fresh world, the Room with the H2 Plus, then runs the agent (`claude -p`, `codex exec` or `agy -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's three tools plus reading and editing files inside that folder. It gets no shell, none of your own settings for its CLI and no memory, so it works out its kinematics on the fly. One difference remains: Codex's models call every tool from inside a JavaScript sandbox (no files, no network), so a Codex agent can compute with code, where the others can't; it also has no tool to read a file, only to patch one. Antigravity shows its agent the robot's tools by name only, so the agent may also read the tools' descriptions from Antigravity's own data folder; it keeps a task list too. Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
 
 Each trial adds one line to `results/<date>.jsonl` with:
 - the outcome: passed, failed, or void (the agent broke, or the sim fell behind real time)
