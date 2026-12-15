@@ -1,6 +1,6 @@
 """Start the world and its MCP server, or play a motion file by hand.
 
-    .venv/bin/mjpython -m kstack serve --workspace <agent folder> --scene <scene.xml>
+    .venv/bin/mjpython -m kstack serve --workspace <agent folder> --scene grab
     .venv/bin/mjpython -m kstack play examples/wave.traj
 
 The world runs in real time from the moment it starts and never pauses.
@@ -21,7 +21,7 @@ from . import motion
 from .body import load_body
 from .robots import DEFAULT_ROBOT, ROBOTS, pick
 from .rollout import Rollout
-from .scenes import load_scene
+from .scenes import WORLDS, load_scene, scene_file
 from .tools import DEFAULT_WINDOW, MOTION_FILE, Tools, fresh_workspace
 from .world import World, format_moments
 
@@ -160,7 +160,7 @@ def main() -> int:
         help="the agent's folder: motion.traj is read from it, state.log and frames/ are written to it",
     )
     serve_parser.add_argument(
-        "--scene", type=Path, help="an MJCF file with the world around the robot; without one, an empty floor"
+        "--scene", type=scene_file, help=f"a world that comes with kstack ({', '.join(WORLDS)}) or an MJCF file; without one, an empty floor"
     )
     add_robot_arguments(serve_parser)
     serve_parser.add_argument(
@@ -179,7 +179,7 @@ def main() -> int:
 
     play_parser = commands.add_parser("play", help="play a motion file from the start, in real time")
     play_parser.add_argument("motion_file", type=Path)
-    play_parser.add_argument("--scene", type=Path, help="an MJCF file with the world around the robot")
+    play_parser.add_argument("--scene", type=scene_file, help="as for serve")
     add_robot_arguments(play_parser)
     play_parser.add_argument("--headless", action="store_true", help="no viewer window; runs as fast as it can")
 

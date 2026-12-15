@@ -61,8 +61,6 @@ button { border: 0; background: none; }
 /* header */
 header { display: flex; align-items: center; gap: 18px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: rgb(2 6 11 / 0.85); flex-wrap: wrap; }
 .brand { font: 700 18px var(--mono); color: var(--gold); text-shadow: 0 0 6px rgb(255 182 39 / 0.6), 0 0 18px rgb(255 182 39 / 0.3); }
-.telemetry { display: flex; gap: 16px; font-size: 12px; color: var(--dim); flex-wrap: wrap; }
-.telemetry span b { color: var(--ink); font-weight: 500; }
 header .ctl { font-size: 12px; }
 #new {
   margin-left: auto; padding: 8px 16px; font: 600 12.5px var(--mono); letter-spacing: 0.08em; color: #1a1000;
@@ -199,14 +197,13 @@ optgroup, option { background: #061220; color: var(--ink); }
   #log { overflow: visible; }
   #dock { position: sticky; bottom: 0; background: var(--bg); }
   .cards { display: none; }
-  .telemetry { display: none; }
 }
 </style>
 </head>
 <body>
 <header>
   <div class="brand">kstack</div>
-  <div class="telemetry"><span>WORLD <b id="tWorld">—</b></span></div>
+  <label class="ctl">WORLD <select id="worldPick" aria-label="World"></select></label>
   <label class="ctl">ROBOT <select id="robot" aria-label="Robot"></select></label>
   <label class="ctl">BODY <select id="body" aria-label="Body"></select></label>
   <label class="ctl">HANDS <select id="hands" aria-label="Hands"></select></label>
@@ -271,14 +268,19 @@ optgroup, option { background: #061220; color: var(--ink); }
 <script>
 {
 const $ = (id) => document.getElementById(id);
-const log = $("log"), col = $("col"), prompt = $("prompt"), send = $("send"), model = $("model"), effortBar = $("effort"), picks = { robot: $("robot"), body: $("body"), hands: $("hands") };
+const log = $("log"), col = $("col"), prompt = $("prompt"), send = $("send"), model = $("model"), effortBar = $("effort"), picks = { world: $("worldPick"), robot: $("robot"), body: $("body"), hands: $("hands") };
 const LOGO = `██╗  ██╗███████╗████████╗ █████╗  ██████╗██╗  ██╗
 ██║ ██╔╝██╔════╝╚══██╔══╝██╔══██╗██╔════╝██║ ██╔╝
 █████╔╝ ███████╗   ██║   ███████║██║     █████╔╝
 ██╔═██╗ ╚════██║   ██║   ██╔══██║██║     ██╔═██╗
 ██║  ██╗███████║   ██║   ██║  ██║╚██████╗██║  ██╗
 ╚═╝  ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝`;
-const tries = ["Squat down and stand back up.", "Wave with your right hand.", "Walk to the table.", "Kick the football into the goal."];
+const tries = {  // what to ask for, by world; any other file gets the plain one's first two
+  plain: ["Squat down and stand back up.", "Wave with your right hand.", "Walk to the first line.", "Turn around to face the red circle."],
+  grab: ["Pick up the red cube.", "Put the orange ball in the bowl.", "Stack the red cube on the green one.", "Push the can to the far edge of the table."],
+  steps: ["Step onto the low step.", "Walk up the ramp.", "Climb the stairs.", "Stand on one leg."],
+  primary: ["Squat down and stand back up.", "Wave with your right hand.", "Walk to the table.", "Kick the football into the goal."],
+};
 const looks = { head: "through its eyes", outside: "from outside" };
 const families = [["claude-opus", "Opus"], ["claude-sonnet", "Sonnet"], ["claude-haiku", "Haiku"], ["claude-fable", "Fable · usage credits"], ["gpt-", "GPT · Codex"], ["gemini-", "Gemini · Antigravity"]];
 let efforts = ["low", "medium", "high", "xhigh", "max"], effort = 0, about = {};
@@ -320,7 +322,7 @@ function hello() {
   const h = el("h1", "", "AWAITING ORDERS ");
   h.append(el("span", "cursor"));
   const list = el("div", "tries");
-  tries.forEach((text, i) => {
+  (tries[about.choice?.world] ?? tries.plain.slice(0, 2)).forEach((text, i) => {
     const b = el("button");
     b.append(el("span", "", `[${i + 1}]`), document.createTextNode(text));
     b.onclick = () => { prompt.value = text; grow(); prompt.focus(); };
@@ -428,7 +430,6 @@ function show(e) {
   switch (e.type) {
     case "world":
       about = e; steps = {}; turn = null; busy = null; count = { asked: 0, acts: 0, looks: 0, edits: 0 }; tally();
-      $("tWorld").textContent = e.scene;
       hello();
       if (!model.options.length) setup(e);
       showChoice();
@@ -479,6 +480,7 @@ function showChoice() {  // the dropdowns as the world is; the hands are the rob
 }
 
 function setup(e) {
+  for (const [id, name] of Object.entries(e.worlds)) picks.world.append(new Option(name, id));
   for (const [id, robot] of Object.entries(e.robots)) picks.robot.append(new Option(robot.label, id));
   for (const [id, name] of Object.entries(e.bodies)) picks.body.append(new Option(name, id));
   efforts = e.efforts;
@@ -573,7 +575,7 @@ $("new").onclick = () => {
   fetch("/new", { method: "POST" });
 };
 for (const key in picks) picks[key].onchange = () => {
-  if (!confirm("Start a new world with this robot? The robot and the agent's conversation both start over.")) return showChoice();
+  if (!confirm("Start this new world? The robot and the agent's conversation both start over.")) return showChoice();
   fetch("/new", { method: "POST", body: JSON.stringify({ [key]: picks[key].value }) });
 };
 $("zoom").onclick = () => $("zoom").classList.remove("on");
