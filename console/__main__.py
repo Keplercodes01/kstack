@@ -8,7 +8,8 @@ Code, Codex or Antigravity, whichever runs the model picked, with your own login
 launched the way kbench launches it, in its own folder outside the repository),
 so the robot and the agent both remember what came before. Stop interrupts the
 agent; the world runs on. New world is the only reset. Ctrl-C quits.
-`--host 0.0.0.0` lets others on the same network open the page.
+`--host 0.0.0.0` lets others on the same network open the page. Installed from GitHub,
+it first updates itself to the latest release (update.py).
 
 kstack is used as it is: the agent reaches the robot only through the MCP server.
 """
@@ -36,6 +37,7 @@ from kstack.tools import MOTION_FILE, Refused, Tools
 from kstack.world import World
 
 from .app import APP, make_app
+from .update import choose, update
 from .video import Video
 
 PAGE = Path(__file__).with_name("page.html")
@@ -431,6 +433,7 @@ def handler(console: Console, about: dict):
                     return self._send(400, "text/plain", b"unknown body")
                 if body:
                     about["body"] = body  # what the page shows with the new world
+                about["updated"] = None  # said once, with the first world
                 console.commands.put(("new", body))
             else:
                 return self._send(404, "text/plain", b"not found")
@@ -508,20 +511,28 @@ def main() -> int:
     parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets others on the network open the page")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--no-open", action="store_true", help="don't open the page in the browser")
+    parser.add_argument("--auto-update", choices=("on", "off"), help="install new releases on opening, from now on (default: on)")
     args = parser.parse_args()
+    # Ctrl-C quits, even when started from a shell that ignores it, and the agent's own
+    # interrupt (on Stop or a switch) reaches it: a child inherits an ignored signal.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    if args.auto_update:
+        choose(args.auto_update == "on")
+    try:
+        updated = update({args.port, DEFAULT_PORT})
+    except KeyboardInterrupt:
+        return 0
     models = installed()
     if not models:
         parser.error("no agent CLI found: install Claude Code (claude), Codex (codex) or Antigravity (agy)")
     if args.model and args.model not in models:
         parser.error(f"{args.model} runs in an agent CLI that is not installed")
-    # Ctrl-C quits, even when started from a shell that ignores it, and the agent's own
-    # interrupt (on Stop or a switch) reaches it: a child inherits an ignored signal.
-    signal.signal(signal.SIGINT, signal.default_int_handler)
 
     console = Console(args.scene, args.body == "full", FOLDER)
     about = {
         "scene": console.scene.name, "body": args.body, "model": args.model or next(iter(models)),
         "effort": args.effort, "models": models, "efforts": EFFORTS, "bodies": BODIES,
+        "updated": updated,
     }  # fmt: skip
     server = ThreadingHTTPServer((args.host, args.port), handler(console, about))
     server.daemon_threads = True
