@@ -20,6 +20,11 @@ class MakeAppTest(unittest.TestCase):
                 with mock.patch.object(sys, "argv", [str(Path(folder) / "kstack")]):
                     self.assertTrue(app.make_app(8700))
                     self.assertFalse(app.make_app(8700))  # already there
+                    icon, script = (made / "Contents" / "Resources" / part for part in ("applet.icns", "Scripts/main.scpt"))
+                    before = script.read_bytes()
+                    icon.write_bytes(b"an older icon")
+                    self.assertFalse(app.make_app(8700))  # only its icon is replaced
+                    self.assertEqual(script.read_bytes(), before)
             self.assertEqual((made / "Contents" / "Resources" / "applet.icns").read_bytes(), app.ICON.read_bytes())
             subprocess.run(["codesign", "--verify", str(made)], check=True)
             script = subprocess.run(
