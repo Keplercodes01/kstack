@@ -66,6 +66,7 @@ class Instructions(ToolsTest):
         self.assertNotIn("Cover your thinking", text)
         self.assertNotIn("where(", text)
         self.assertIn(str(self.motion), text)
+        self.assertIn("The file does not exist until you first write it.", text)
         self.assertIn("Do not save memory notes", text)
         self.assertNotIn('"joint": ', text)  # no body tables here
         self.assertLess(len(text), 15000)

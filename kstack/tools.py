@@ -67,6 +67,7 @@ FULL_FORM = (
 RULES = """\
 MOTION FILE RULES
 Motion file: {motion_file}
+The file does not exist until you first write it.
 Each row is: @ <seconds> <joint> <degrees> [<joint> <degrees> ...]     ('#' starts a comment)
 - Times are absolute sim time in seconds, in increasing order. The current sim time is at the top of every look reply.
 - Angles are absolute targets in degrees. List only the joints that change; every other joint holds its last target.

@@ -375,13 +375,22 @@ function action(e) {
     if (short(i.file_path) === "motion.traj") { s.classList.add("open"); s.querySelector(".more").textContent = "[−]"; }
     return s;
   }
-  if (e.name === "Read") return step("READ", short(i.file_path), e.t);
+  if (e.name === "Read") {
+    const s = step("READ", short(i.file_path), e.t);
+    s.dataset.read = short(i.file_path);
+    return s;
+  }
   return step(e.name.toUpperCase(), "", e.t);
 }
 
 function zoom(src) { $("zoom").querySelector("img").src = src; $("zoom").classList.add("on"); }
 
 function result(e) {
+  const reading = steps[e.id]?.dataset.read;
+  if (e.error && reading === "motion.traj" && /not exist|no such file|not found/i.test(e.text)) {  // a new world has none yet
+    steps[e.id].querySelector(".what").nextSibling.append(" (not written yet)");
+    return;
+  }
   if (e.error) { inTurn(el("div", "problem", "⚠ " + e.text)); return; }
   if (!e.images.length) return;
   const shots = el("div", "shots");
