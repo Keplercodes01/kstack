@@ -38,7 +38,7 @@ from kstack.tools import MOTION_FILE, Refused, Tools
 from kstack.world import World
 
 from .app import APP, make_app
-from .update import choose as choose_updates, update
+from .update import choose as choose_updates, page_is_open, update
 from .video import Video
 
 PAGE = Path(__file__).with_name("page.html")
@@ -545,7 +545,7 @@ def main() -> int:
     if args.auto_update:
         choose_updates(args.auto_update == "on")
     try:
-        updated = update({args.port, DEFAULT_PORT})
+        updated = update({args.port, DEFAULT_PORT}, page=None if args.no_open else args.port)
     except KeyboardInterrupt:
         return 0
     models = installed()
@@ -567,7 +567,7 @@ def main() -> int:
     print(f"kstack  {url}   (Ctrl-C to quit)", flush=True)
     if make_app(DEFAULT_PORT):
         print(f"made {APP}: from now on you can open kstack like any app, from Launchpad, Spotlight or the Dock", flush=True)
-    if not args.no_open:
+    if not page_is_open() and not args.no_open:  # after an update, its tab becomes the console
         webbrowser.open(url)
     try:
         console.run()

@@ -329,7 +329,7 @@ function hello() {
     list.append(b);
   });
   box.append(el("pre", "logo", LOGO), h, list);
-  if (about.updated) box.append(el("div", "note", `└─ UPDATED TO ${about.updated}`));
+  if (about.updated) box.append(el("div", "note", `└─ ${about.updated.toUpperCase()}`));
   col.replaceChildren(box);
 }
 
