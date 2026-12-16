@@ -9,7 +9,7 @@ launched the way kbench launches it, in its own folder outside the repository),
 so the robot and the agent both remember what came before. Stop interrupts the
 agent; the world runs on. New world is the only reset. Ctrl-C quits.
 `--host 0.0.0.0` lets others on the same network open the page. Installed from GitHub,
-it first updates itself to the latest release (update.py).
+it first offers to update itself to the latest release (update.py).
 
 kstack is used as it is: the agent reaches the robot only through the MCP server.
 """
@@ -536,7 +536,7 @@ def main() -> int:
     parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets others on the network open the page")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--no-open", action="store_true", help="don't open the page in the browser")
-    parser.add_argument("--auto-update", choices=("on", "off"), help="install new releases on opening, from now on (default: on)")
+    parser.add_argument("--auto-update", choices=("on", "off"), help="offer new releases on opening, from now on (default: on)")
     args = parser.parse_args()
     try:
         pick(args.robot, args.hands)
