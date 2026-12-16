@@ -15,10 +15,12 @@ kstack is used as it is: the agent reaches the robot only through the MCP server
 """
 
 import argparse
+import ipaddress
 import json
 import queue
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -26,6 +28,7 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from kbench.agents import ClaudeCode, Report, agent_for
 from kbench.run import HOST, STOP_GRACE, _empty, _free_port, _stop, _tail, _wait_for
@@ -435,12 +438,32 @@ def choose(now: dict[str, str], asked: dict, worlds: dict[str, str]) -> dict[str
     return {"world": world, "robot": robot, "hands": hands, "body": form} if hands in offered else None
 
 
+def from_our_page(host: str, origin: str | None) -> bool:
+    """Whether a request comes from this page, not from another website open in the same browser,
+    which could otherwise drive the agent on the user's login. `host` must be an address or this
+    computer's own name: a website can point its own name here, but not those. `origin`, which
+    browsers send with every POST, must be this page."""
+    try:
+        name = urlsplit(f"//{host}").hostname or ""
+    except ValueError:
+        return False
+    mine = socket.gethostname().lower()
+    if name not in ("localhost", mine, mine.removesuffix(".local") + ".local"):
+        try:
+            ipaddress.ip_address(name)
+        except ValueError:
+            return False
+    return origin is None or origin == f"http://{host}"
+
+
 def handler(console: Console, about: dict):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):  # keep the terminal for the world
             pass
 
         def do_GET(self):
+            if not self._ours():
+                return
             path = self.path.split("?")[0]
             if path == "/":
                 self._send(200, "text/html; charset=utf-8", PAGE.read_bytes())
@@ -452,6 +475,8 @@ def handler(console: Console, about: dict):
                 self._send(404, "text/plain", b"not found")
 
         def do_POST(self):
+            if not self._ours():
+                return
             path = self.path.split("?")[0]
             if path == "/prompt":
                 asked = self._asked()
@@ -482,6 +507,13 @@ def handler(console: Console, about: dict):
                 return self._send(404, "text/plain", b"not found")
             self._send(202, "text/plain", b"ok")
 
+        def _ours(self) -> bool:
+            """Refuse, and say False, if the request comes from another website."""
+            ours = from_our_page(self.headers.get("Host", ""), self.headers.get("Origin"))
+            if not ours:
+                self._send(403, "text/plain", b"only from kstack's own page, opened by address or this computer's name")
+            return ours
+
         def _here(self) -> bool:
             """Whether the page is open on this computer, not elsewhere on the network."""
             return self.client_address[0] == "127.0.0.1"
@@ -497,6 +529,7 @@ def handler(console: Console, about: dict):
             self.send_response(code)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Frame-Options", "DENY")  # no other website can show the page inside its own
             self.end_headers()
             self.wfile.write(body)
 

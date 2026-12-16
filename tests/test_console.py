@@ -1,6 +1,12 @@
+import http.client
+import queue
+import socket
+import threading
 import unittest
+from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
 
-from console.__main__ import MODELS, Feed
+from console.__main__ import MODELS, Feed, from_our_page, handler
 from kbench.agents import ClaudeCode, Report, agent_for
 
 
@@ -52,6 +58,7 @@ class TranslateTest(unittest.TestCase):
     def test_other_events_show_nothing(self):
         self.assertEqual(translate({"type": "system", "subtype": "init"}), [])
         self.assertEqual(translate({"type": "user", "message": {"content": "hello"}}), [])
+        self.assertEqual(translate({"type": "system", "subtype": "permission_denied", "message": "not granted"}), [])
 
 
 class FeedTest(unittest.TestCase):
@@ -65,6 +72,40 @@ class FeedTest(unittest.TestCase):
         self.assertEqual(feed.world, 2)
         self.assertEqual(feed.events, [{"type": "prompt", "text": "Squat.", "t": 0.0}])
         self.assertEqual(feed.status, {"agent": "idle", "queued": 0})
+
+
+class OtherWebsitesTest(unittest.TestCase):
+    def test_only_the_page_itself_may_ask(self):
+        mine = socket.gethostname()
+        for host in ("127.0.0.1:8700", "localhost:8700", "192.168.1.20:8700", "[::1]:8700", f"{mine}:8700"):
+            self.assertTrue(from_our_page(host, None), host)
+            self.assertTrue(from_our_page(host, f"http://{host}"), host)
+            for origin in ("https://evil.example", "null", "http://127.0.0.1:3000"):
+                self.assertFalse(from_our_page(host, origin), (host, origin))
+        for host in ("evil.example:8700", "127.0.0.1.evil.example", "", "["):  # a website's own name, pointed here
+            self.assertFalse(from_our_page(host, None), host)
+
+    def test_a_refused_request_does_nothing(self):
+        console = SimpleNamespace(commands=queue.Queue())
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(console, {}))
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        here = f"127.0.0.1:{server.server_address[1]}"
+
+        def ask(method: str, path: str, **headers) -> int:
+            connection = http.client.HTTPConnection(here, timeout=5)
+            self.addCleanup(connection.close)
+            connection.request(method, path, headers=headers)
+            return connection.getresponse().status
+
+        for path in ("/prompt", "/stop", "/zoom", "/new", "/update", "/later"):
+            self.assertEqual(ask("POST", path, Origin="https://evil.example"), 403)
+            self.assertEqual(ask("POST", path, Host="evil.example"), 403)
+        self.assertEqual(ask("GET", "/events", Host="evil.example"), 403)
+        self.assertTrue(console.commands.empty())
+        self.assertEqual(ask("POST", "/stop", Origin=f"http://{here}"), 202)
+        self.assertEqual(console.commands.get_nowait(), ("stop",))
 
 
 class ModelsTest(unittest.TestCase):

@@ -111,7 +111,8 @@ class ClaudeCode:
     def read(self, event: dict, report: Report) -> list[dict]:
         """Take in one event of the agent's stream-json output; return what the page shows of it."""
         kind = event.get("type")
-        message = event.get("message") or {}
+        message = event.get("message")
+        message = message if isinstance(message, dict) else {}  # a refused tool call is told in plain text
         content = message.get("content")
         out = []
         if kind == "system" and event.get("subtype") == "init":
