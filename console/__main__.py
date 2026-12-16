@@ -68,7 +68,7 @@ NAMES = {model: name for family in MODELS.values() for model, name in family.ite
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
-FORMS = {"full": "Full body", "upper": "Upper body"}
+FORMS = {"upper": "Upper body", "full": "Full body"}
 # What the page's dropdowns offer: each robot with its own hands.
 OFFERED = {
     name: {"label": robot.label, "hands": {hand: h.label for hand, h in robot.hands.items()}} for name, robot in ROBOTS.items()

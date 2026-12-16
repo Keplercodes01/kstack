@@ -40,13 +40,13 @@ kstack starts right away and looks for a newer release once the page is open; if
 
 - **Body.** A humanoid simulated in MuJoCo, picked with `--robot` and `--hands` or from the console's dropdowns:
 
-  | `--robot` | `--hands` (the first is the default) | Joints |
+  | `--robot` | `--hands` (the first is the default) | Joints (full body) |
   |---|---|---|
   | `h2_plus`: Unitree H2 Plus, 1.8 m (default) | `sharpa`: Sharpa Wave, five fingers | 75 |
   | `h2`: Unitree H2, 1.8 m | `rigid`: no moving fingers | 31 |
   | `g1`: Unitree G1, 1.3 m, no neck | `dex3`: Dex3, three fingers; `dex1`: Dex1 gripper; `rigid`: no moving fingers | 43, 33, 29 |
 
-  The maker's URDF is loaded untouched and edited in memory. Each joint gets a motor: torque = stiffness × (target − angle) − damping × speed + torque, capped at the rated torque. `--body full` (the default) stands on its own and can fall; `--body upper` pins the pelvis and freezes the legs. Nothing outside `kstack/robots.py` knows which robot it is, so adding one means putting its files in `models/` and describing it there: its key links, its face and its hands.
+  The maker's URDF is loaded untouched and edited in memory. Each joint gets a motor: torque = stiffness × (target − angle) − damping × speed + torque, capped at the rated torque. `--body upper` (the default) pins the pelvis and freezes the legs; `--body full` stands on its own and can fall. Nothing outside `kstack/robots.py` knows which robot it is, so adding one means putting its files in `models/` and describing it there: its key links, its face and its hands.
 - **The world never stops.** It runs in real time at 1× from the moment it starts, while the agent thinks, writes and looks. A real robot doesn't pause for its brain, so this one doesn't either.
 - **The motion file.** The agent edits `motion.traj` with its normal file tools. Saving puts it into effect within about 0.2 s, while the robot moves:
 
@@ -87,7 +87,7 @@ The agent reaches the robot only through an MCP server over HTTP:
 The easiest way to drive the robot (see [Install](#install)). `kstack`, or the kstack app on a Mac, starts the world and opens a page in your browser, where you prompt the agent and watch it work:
 
 ```
-kstack [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body full|upper] [--host 0.0.0.0]
+kstack [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body upper|full] [--host 0.0.0.0]
 ```
 
 In a clone, `.venv/bin/python -m console` does the same, without making the app.
@@ -107,7 +107,7 @@ Requires Python 3.11+. On macOS the viewer needs `mjpython`, which comes with Mu
 ```
 python3 -m venv .venv && .venv/bin/pip install "mujoco>=4.0" "mcp>=2.0" pillow
 .venv/bin/mjpython -m kstack serve --workspace ~/dev/kstack-agents/claude-code \
-    [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body full|upper] \
+    [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body upper|full] \
     [--window N] [--rollouts DIR] [--headless]
 ```
 
