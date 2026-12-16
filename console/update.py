@@ -1,11 +1,12 @@
-"""Updates: opening kstack first asks whether to install the latest release, if it is newer.
+"""Updates: once the page is open, kstack looks for a newer release and the page offers it.
 
+Starting never waits for this: the world is up first, and GitHub is asked in the background.
 Only a copy installed from GitHub with `uv tool install` updates itself; a clone, or a
-copy installed from a folder, is left alone. It happens before the world starts, so a
-running world never mixes old and new code. The page (updating.html) asks, and nothing is
-downloaded without a yes; then it says what is happening, and the same tab becomes the
-console. After a no, offline, or when anything fails, the version already here starts, and
-the next opening asks again. `kstack --auto-update off` stops the asking for good.
+copy installed from a folder, is left alone. Nothing is downloaded without a yes. After one
+the world ends before anything is installed, so a running world never mixes old and new code;
+updating.html says what is happening, in the same tab, which then becomes the new console.
+When the install fails, the version already here starts again. After a no, the next opening
+asks again. `kstack --auto-update off` stops the asking for good.
 """
 
 import json
@@ -18,7 +19,6 @@ import sys
 import threading
 import time
 import urllib.request
-import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import metadata
 from pathlib import Path
@@ -26,7 +26,8 @@ from pathlib import Path
 REPO = "https://github.com/Keplercodes01/kstack"
 OFF = Path.home() / ".config" / "kstack" / "auto-update-off"  # there while updates are turned off
 UPDATED_FROM = "KSTACK_UPDATED_FROM"  # tells the new version, started in our place, what it replaced
-CHECK_TIMEOUT = 3  # seconds to ask GitHub before starting anyway
+FAILED = "KSTACK_UPDATE_FAILED"  # tells this version, started again, what could not be installed
+CHECK_TIMEOUT = 10  # seconds for each step of asking GitHub; nothing waits for it
 INSTALL_TIMEOUT = 180
 PAGE = Path(__file__).with_name("updating.html")
 PAGE_OPEN = "KSTACK_PAGE_OPEN"  # tells the new version that a tab is waiting for it
@@ -44,14 +45,11 @@ def choose(on: bool) -> None:
 
 
 class Waiting:
-    """The page that asks about an update and shows it installing, on the port where the
-    console comes up next."""
+    """The page that shows an update installing, on the console's port between the old one and the new."""
 
     def __init__(self, port: int, here: str, latest: str):
-        self.since = time.monotonic()
+        since = time.monotonic()
         self.failed = False
-        self.yes: bool | None = None  # the answer, once there is one
-        self.answered = threading.Event()
         self.asked: float | None = None  # when a tab last asked how it is going
         words = {"here": here, "latest": latest, "repo": REPO, "minutes": str(INSTALL_TIMEOUT // 60)}
         text = PAGE.read_text()  # now: the install replaces the file
@@ -66,18 +64,10 @@ class Waiting:
             def do_GET(self):
                 if self.path == "/updating":
                     waiting.asked = time.monotonic()
-                    state = {"yes": waiting.yes, "seconds": int(waiting.asked - waiting.since), "failed": waiting.failed}
+                    state = {"seconds": int(waiting.asked - since), "failed": waiting.failed}
                     self._send("application/json", json.dumps(state).encode())
                 else:
                     self._send("text/html; charset=utf-8", text.encode())
-
-            def do_POST(self):
-                if self.path in ("/yes", "/no") and waiting.yes is None:
-                    waiting.asked = waiting.since = time.monotonic()
-                    waiting.yes = self.path == "/yes"
-                self._send("text/plain", b"ok")
-                if waiting.yes is not None:
-                    waiting.answered.set()
 
             def _send(self, kind: str, body: bytes) -> None:
                 self.send_response(200)
@@ -90,12 +80,6 @@ class Waiting:
         self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
-        webbrowser.open(f"http://127.0.0.1:{port}")
-
-    def agreed(self) -> bool:
-        """Wait for the answer, however long it takes: a closed tab can be opened again."""
-        self.answered.wait()
-        return self.yes
 
     def close(self) -> bool:
         """Free the port for the console. Says whether a tab is still open, waiting for it."""
@@ -109,56 +93,52 @@ def page_is_open() -> bool:
     return os.environ.pop(PAGE_OPEN, None) is not None
 
 
-def update(ports: set[int], page: int | None = None) -> str | None:
-    """Ask, with a page on the port `page`, whether to install a newer release; after a yes,
-    install it and start it in place of this process. Comes back when there is nothing to do,
-    with what the console should say about it: this process is the new version, just updated,
-    or the update failed. Without a page there is nobody to ask, so nothing is installed."""
-    before = os.environ.pop(UPDATED_FROM, None)
-    if before:  # just updated; never twice in a row
-        now = metadata.version("kstack")
-        return f"updated to {now}" if now != before else None
-    if OFF.exists() or not _from_github() or any(_in_use(port) for port in ports):
+def outcome() -> str | None:
+    """What the console should say about the update that started this process, if one did. Asked once."""
+    before, failed = os.environ.pop(UPDATED_FROM, None), os.environ.pop(FAILED, None)
+    now = metadata.version("kstack") if before or failed else None
+    if failed:
+        return f"the update to {failed} failed, still on {now}"
+    return f"updated to {now}" if before and now != before else None
+
+
+def newer(others: set[int]) -> dict[str, str] | None:
+    """The version here and the latest release, if that is newer and can be installed. Not while
+    another kstack answers on one of the ports `others`: its files must not change. Takes as
+    long as the network does."""
+    if OFF.exists() or not _from_github() or not shutil.which("uv") or any(_in_use(port) for port in others):
         return None
-    uv = shutil.which("uv")
     here, latest = metadata.version("kstack"), _latest()
-    if not uv or not latest or _numbers(latest) <= _numbers(here):
+    if not latest or _numbers(latest) <= _numbers(here):
         return None
-    out = f"kstack {latest} is out, this is {here}"
-    try:
-        waiting = Waiting(page, here, latest) if page else None
-    except OSError:
-        waiting = None
-    if not waiting:
-        print(out, flush=True)
-        return None
-    print(f"{out}: update or not? Answer at http://127.0.0.1:{page}", flush=True)
-    if not waiting.agreed():
-        _hand_over(waiting, os.environ)
-        return None
+    return {"here": here, "latest": latest}
+
+
+def install(here: str, latest: str, port: int) -> None:
+    """Install the release `latest`, with a page on `port` that says so, and start it in place
+    of this process; if that fails, start the version here again. The world must have ended."""
     print(f"updating kstack {here} to {latest}", flush=True)
     try:
+        waiting = Waiting(port, here, latest)
+    except OSError:
+        waiting = None  # the port is taken: install without the page
+    environ = {**os.environ, UPDATED_FROM: here}
+    try:
         subprocess.run(
-            [uv, "tool", "install", f"git+{REPO}@v{latest}"],
+            [shutil.which("uv") or "uv", "tool", "install", f"git+{REPO}@v{latest}"],
             check=True, capture_output=True, text=True, timeout=INSTALL_TIMEOUT,
         )  # fmt: skip
     except (OSError, subprocess.SubprocessError) as error:
         said = (getattr(error, "stderr", None) or str(error)).strip()
         print(f"the update failed, starting {here}: {said}", flush=True)
-        waiting.failed = True
-        time.sleep(SAY_FAILED)  # long enough for the page to hear it
-        _hand_over(waiting, os.environ)
-        return f"the update to {latest} failed, still on {here}"
-    environ = {**os.environ, UPDATED_FROM: here}
-    _hand_over(waiting, environ)
+        environ = {**os.environ, FAILED: latest}
+        if waiting:
+            waiting.failed = True
+            time.sleep(SAY_FAILED)  # long enough for the page to hear it
+    if waiting and waiting.close():
+        environ[PAGE_OPEN] = "1"
     command = str(Path(sys.argv[0]).absolute())
     os.execve(command, [command, *sys.argv[1:]], environ)  # same process id, which the app watches
-
-
-def _hand_over(waiting: Waiting, environ) -> None:
-    """Close the page, and leave word in `environ` if its tab is there for the console."""
-    if waiting.close():
-        environ[PAGE_OPEN] = "1"
 
 
 def _from_github() -> bool:
@@ -188,7 +168,7 @@ def _numbers(version: str) -> tuple[int, ...]:
 
 
 def _in_use(port: int) -> bool:
-    """Whether something answers there: a kstack already open, whose files must not change."""
+    """Whether something answers there: a kstack already open."""
     with socket.socket() as s:
         s.settimeout(0.5)
         return s.connect_ex(("127.0.0.1", port)) == 0

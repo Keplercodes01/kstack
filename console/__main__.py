@@ -9,7 +9,7 @@ launched the way kbench launches it, in its own folder outside the repository),
 so the robot and the agent both remember what came before. Stop interrupts the
 agent; the world runs on. New world is the only reset. Ctrl-C quits.
 `--host 0.0.0.0` lets others on the same network open the page. Installed from GitHub,
-it first offers to update itself to the latest release (update.py).
+it looks for a newer release once the page is open, and the page offers it (update.py).
 
 kstack is used as it is: the agent reaches the robot only through the MCP server.
 """
@@ -38,7 +38,7 @@ from kstack.tools import MOTION_FILE, Refused, Tools
 from kstack.world import World
 
 from .app import APP, make_app
-from .update import choose as choose_updates, page_is_open, update
+from .update import choose as choose_updates, install, newer, outcome, page_is_open
 from .video import Video
 
 PAGE = Path(__file__).with_name("page.html")
@@ -90,6 +90,7 @@ class Feed:
         self.world = 0  # counts worlds, so a page knows when to start over
         self.clock = lambda: None
         self.status = {"agent": "idle", "queued": 0}
+        self.update: dict | None = None  # a newer release to offer: here, latest, and whether it was accepted
 
     def start(self, clock) -> None:
         with self.changed:
@@ -106,6 +107,11 @@ class Feed:
     def set(self, **status) -> None:
         with self.changed:
             self.status = {**self.status, **status}
+            self.changed.notify_all()
+
+    def offer(self, update: dict | None) -> None:
+        with self.changed:
+            self.update = update
             self.changed.notify_all()
 
 
@@ -321,6 +327,8 @@ class Console:
         self.agent: Agent | TurnAgent | None = None
         self.session: str | None = None  # the conversation, kept across agents until a new world
         self.talking = None  # the agent kind whose conversation that is
+        self.opened = threading.Event()  # a page on this computer has been open
+        self.updating: dict[str, str] | None = None  # the update that was accepted: the world ends for it
 
     def new_world(self) -> None:
         """A fresh world and, with the next request, a fresh agent: the only reset."""
@@ -340,7 +348,7 @@ class Console:
 
     def run(self) -> None:
         self.new_world()
-        while True:
+        while not self.updating:
             self._obey()
             self.world.keep_up()
             self.video.keep_up(self.world)
@@ -382,6 +390,12 @@ class Console:
             elif command == "new":
                 self.choice = args[0]
                 self.new_world()
+            elif command == "update" and self.feed.update:
+                self.updating = self.feed.update
+                self.feed.offer({**self.updating, "accepted": True})
+                return
+            elif command == "later":
+                self.feed.offer(None)
 
     def _end_agent(self, running: bool = False) -> None:
         """Interrupt the agent and let it exit; with `running`, the world goes on meanwhile."""
@@ -460,9 +474,17 @@ def handler(console: Console, about: dict):
                 about["choice"] = choice  # what the page shows with the new world
                 about["updated"] = None  # said once, with the first world
                 console.commands.put(("new", choice))
+            elif path in ("/update", "/later"):  # the answer to the offer
+                if not self._here():
+                    return self._send(403, "text/plain", b"only on the computer kstack runs on")
+                console.commands.put((path[1:],))
             else:
                 return self._send(404, "text/plain", b"not found")
             self._send(202, "text/plain", b"ok")
+
+        def _here(self) -> bool:
+            """Whether the page is open on this computer, not elsewhere on the network."""
+            return self.client_address[0] == "127.0.0.1"
 
         def _asked(self) -> dict:
             try:
@@ -488,7 +510,9 @@ def handler(console: Console, about: dict):
             """Server-sent events: the world so far, then each event as it comes, and the clock."""
             feed = console.feed
             self._stream("text/event-stream")
-            world, seen = None, 0
+            world, seen, here = None, 0, self._here()
+            if here:
+                console.opened.set()
             try:
                 while True:
                     with feed.changed:
@@ -499,7 +523,7 @@ def handler(console: Console, about: dict):
                             out.append({"type": "world", **about})
                         out += feed.events[seen:]
                         seen = len(feed.events)
-                        out.append({"type": "clock", "t": feed.clock(), **feed.status})
+                        out.append({"type": "clock", "t": feed.clock(), **feed.status, "update": feed.update if here else None})
                     self.wfile.write("".join(f"data: {json.dumps(event)}\n\n" for event in out).encode())
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
@@ -527,6 +551,15 @@ def handler(console: Console, about: dict):
     return Handler
 
 
+def look_for_update(console: Console, others: set[int]) -> None:
+    """Once a page is open, ask GitHub for a newer release and offer it there."""
+    console.opened.wait()
+    found = newer(others)
+    if found:
+        print(f"kstack {found['latest']} is out, this is {found['here']}: the page asks whether to update", flush=True)
+        console.feed.offer(found)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="kstack")
     parser.add_argument("--scene", default="primary", help=f"the first world: {', '.join(WORLDS)} or an MJCF file; the page can change it")
@@ -536,7 +569,7 @@ def main() -> int:
     parser.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets others on the network open the page")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--no-open", action="store_true", help="don't open the page in the browser")
-    parser.add_argument("--auto-update", choices=("on", "off"), help="offer new releases on opening, from now on (default: on)")
+    parser.add_argument("--auto-update", choices=("on", "off"), help="offer new releases on the page, from now on (default: on)")
     args = parser.parse_args()
     try:
         pick(args.robot, args.hands)
@@ -551,10 +584,7 @@ def main() -> int:
     signal.signal(signal.SIGINT, signal.default_int_handler)
     if args.auto_update:
         choose_updates(args.auto_update == "on")
-    try:
-        updated = update({args.port, DEFAULT_PORT}, page=None if args.no_open else args.port)
-    except KeyboardInterrupt:
-        return 0
+    updated = outcome()
     models = installed()
     if not models:
         parser.error("no agent CLI found: install Claude Code (claude), Codex (codex) or Antigravity (agy)")
@@ -570,6 +600,8 @@ def main() -> int:
     server = ThreadingHTTPServer((args.host, args.port), handler(console, about))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="page", daemon=True).start()
+    if not updated:  # else it was just asked
+        threading.Thread(target=look_for_update, args=(console, {DEFAULT_PORT} - {args.port}), name="update", daemon=True).start()
     url = f"http://127.0.0.1:{args.port}"
     print(f"kstack  {url}   (Ctrl-C to quit)", flush=True)
     if make_app(DEFAULT_PORT):
@@ -583,6 +615,12 @@ def main() -> int:
     finally:
         console.close()
         server.shutdown()
+        server.server_close()
+    if console.updating:
+        try:
+            install(**console.updating, port=args.port)
+        except KeyboardInterrupt:
+            pass
     return 0
 
 

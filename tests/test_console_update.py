@@ -3,11 +3,14 @@ import socket
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
+from console import __main__ as main
 from console import update
 
 
@@ -21,6 +24,7 @@ class Faked(unittest.TestCase):
             ("OFF", Path(folder.name) / "kstack" / "off"),
             ("_from_github", lambda: True),
             ("_in_use", lambda port: False),
+            ("SAY_FAILED", 0),
             ("_latest", lambda: "0.10.0"),
         ):
             self.patch(mock.patch.object(update, target, value))
@@ -37,34 +41,9 @@ class Faked(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
 
-class UpdateTest(Faked):
-    def setUp(self):
-        super().setUp()
-        self.page = mock.Mock()  # says yes
-        self.page.return_value.agreed.return_value = True
-        self.patch(mock.patch.object(update, "Waiting", self.page))
-
-    def test_nothing_is_installed_without_a_yes(self):
-        self.page.return_value.agreed.return_value = False
-        self.assertIsNone(update.update({8700}, 8700))
-        self.assertIsNone(update.update({8700}))  # no page: nobody to ask
-        self.page.side_effect = OSError("port taken")
-        self.assertIsNone(update.update({8700}, 8700))
-        self.run.assert_not_called()
-        self.start.assert_not_called()
-
-    def test_a_newer_release_is_installed_and_started_in_place(self):
-        update.update({8700}, 8700)
-        self.assertEqual(self.run.call_args[0][0], ["/bin/uv", "tool", "install", f"git+{update.REPO}@v0.10.0"])
-        command, argv, env = self.start.call_args[0]
-        self.assertEqual((command, argv), ("/bin/kstack", ["/bin/kstack", "--body", "upper"]))
-        self.assertEqual(env[update.UPDATED_FROM], "0.9.1")
-
-    def test_the_new_version_says_so_and_does_not_update_again(self):
-        update.os.environ[update.UPDATED_FROM] = "0.9.0"
-        self.assertEqual(update.update({8700}, 8700), "updated to 0.9.1")
-        self.assertNotIn(update.UPDATED_FROM, update.os.environ)
-        self.run.assert_not_called()
+class NewerTest(Faked):
+    def test_a_newer_release_is_found(self):
+        self.assertEqual(update.newer(set()), {"here": "0.9.1", "latest": "0.10.0"})
 
     def test_left_alone(self):
         for target, value in (
@@ -72,107 +51,121 @@ class UpdateTest(Faked):
             ("_latest", lambda: "0.9.0"),
             ("_latest", lambda: None),  # offline
             ("_from_github", lambda: False),  # a clone, or installed from a folder
-            ("_in_use", lambda port: port == 8700),  # one is already open
+            ("_in_use", lambda port: port == 8700),  # another is open
         ):
             with self.subTest(target), mock.patch.object(update, target, value):
-                self.assertIsNone(update.update({8700}, 8700))
-        self.run.assert_not_called()
+                self.assertIsNone(update.newer({8700}))
 
     def test_turned_off_and_on(self):
         update.choose(False)
-        self.assertIsNone(update.update({8700}, 8700))
-        self.run.assert_not_called()
+        self.assertIsNone(update.newer(set()))
         update.choose(True)
-        update.update({8700}, 8700)
-        self.run.assert_called_once()
-
-    def test_a_failed_update_starts_the_old_version(self):
-        for error in (subprocess.CalledProcessError(1, "uv", stderr="no network"), subprocess.TimeoutExpired("uv", 1), OSError("gone")):
-            self.run.side_effect = error
-            self.assertEqual(update.update({8700}, 8700), "the update to 0.10.0 failed, still on 0.9.1")
-        self.start.assert_not_called()
+        self.assertIsNotNone(update.newer(set()))
 
 
-class WaitingPageTest(Faked):
-    """The page that says an update is going on, and its tab, which becomes the console."""
+class InstallTest(Faked):
+    """Installing, with the page that says so, and its tab, which becomes the console."""
 
     def setUp(self):
         super().setUp()
-        self.answer = "/yes"
-        self.opened = mock.Mock(side_effect=lambda url: self.get(self.answer, b""))
-        self.patch(mock.patch.object(update.webbrowser, "open", self.opened))
-        self.patch(mock.patch.object(update, "SAY_FAILED", 0))
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
 
-    def get(self, path: str = "/", data: bytes | None = None) -> str:
-        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}", data, timeout=5) as reply:
+    def get(self, path: str = "/") -> str:
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}", timeout=5) as reply:
             return reply.read().decode()
 
-    def test_it_is_up_while_installing_and_gone_after(self):
+    def install(self) -> dict:
+        """Install, and the environment kstack was started again with."""
+        update.install("0.9.1", "0.10.0", self.port)
+        command, argv, environ = self.start.call_args[0]
+        self.assertEqual((command, argv), ("/bin/kstack", ["/bin/kstack", "--body", "upper"]))
+        return environ
+
+    def test_the_release_is_installed_and_started_in_place(self):
+        environ = self.install()
+        self.assertEqual(self.run.call_args[0][0], ["/bin/uv", "tool", "install", f"git+{update.REPO}@v0.10.0"])
+        update.os.environ.update(environ)
+        with mock.patch.object(update.metadata, "version", lambda name: "0.10.0"):
+            self.assertEqual(update.outcome(), "updated to 0.10.0")
+            self.assertIsNone(update.outcome())  # said once
+
+    def test_a_failed_update_starts_the_old_version(self):
+        for error in (subprocess.CalledProcessError(1, "uv", stderr="no network"), subprocess.TimeoutExpired("uv", 1), OSError("gone")):
+            self.run.side_effect = error
+            with mock.patch.dict(update.os.environ, self.install()):
+                self.assertEqual(update.outcome(), "the update to 0.10.0 failed, still on 0.9.1")
+
+    def test_the_page_is_up_while_installing_and_gone_after(self):
         seen = []
         self.run.side_effect = lambda *a, **k: seen.extend([self.get(), json.loads(self.get("/updating"))])
-        update.update({8700}, self.port)
-        self.opened.assert_called_once_with(f"http://127.0.0.1:{self.port}")
+        self.install()
         page, state = seen
         self.assertIn("0.9.1 → 0.10.0", page)
         self.assertIn(f"{update.REPO}/releases/tag/v0.10.0", page)
         self.assertNotIn("{{", page)
-        self.assertEqual(state, {"yes": True, "seconds": 0, "failed": False})
+        self.assertEqual(state, {"seconds": 0, "failed": False})
         with self.assertRaises(OSError):  # the console can have the port
             self.get()
 
     def test_the_new_version_takes_over_an_open_tab_only(self):
-        with mock.patch.object(update, "STILL_OPEN", 0):  # the tab was closed after the answer
-            update.update({8700}, self.port)
-        self.assertNotIn(update.PAGE_OPEN, self.start.call_args[0][2])
+        self.assertNotIn(update.PAGE_OPEN, self.install())
         self.run.side_effect = lambda *a, **k: self.get("/updating")
-        update.update({8700}, self.port)
-        environ = self.start.call_args[0][2]
-        self.assertIn(update.PAGE_OPEN, environ)
-        update.os.environ[update.PAGE_OPEN] = environ[update.PAGE_OPEN]
+        update.os.environ.update(self.install())
         self.assertTrue(update.page_is_open())
         self.assertFalse(update.page_is_open())
 
-    def test_a_failure_is_said_and_the_tab_goes_to_the_old_version(self):
-        def fail(*args, **kwargs):
-            self.get("/updating")
-            raise OSError("gone")
+    def test_a_taken_port_does_not_stop_it(self):
+        with mock.patch.object(update, "Waiting", side_effect=OSError("port taken")):
+            self.assertIn(update.UPDATED_FROM, self.install())
 
-        self.run.side_effect = fail
-        self.assertIn("failed", update.update({8700}, self.port))
-        self.assertTrue(update.page_is_open())
 
-    def test_a_no_opens_the_version_here_in_the_same_tab(self):
-        self.answer = "/no"
-        self.assertIsNone(update.update({8700}, self.port))
-        self.run.assert_not_called()
-        self.start.assert_not_called()
-        self.assertTrue(update.page_is_open())
-        with self.assertRaises(OSError):  # the console can have the port
-            self.get()
+class OfferTest(unittest.TestCase):
+    """The console's side: it asks GitHub only once a page is open, and the page's answer counts."""
 
-    def test_it_waits_for_the_answer(self):
-        seen = []
+    def setUp(self):
+        for patcher in (mock.patch.object(main, "build_server"), mock.patch.object(main, "start_in_background"), mock.patch.object(main, "_wait_for"), mock.patch("builtins.print")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.console = main.Console({}, Path("unused"))
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), main.handler(self.console, {}))
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
 
-        def answer_later(url):
-            def person():
-                seen.append(json.loads(self.get("/updating"))["yes"])
-                self.run.assert_not_called()
-                self.get("/no", b"")
+    def post(self, path: str) -> None:
+        urllib.request.urlopen(self.url + path, b"", timeout=5).close()
+        self.console._obey()
 
-            threading.Timer(0.3, person).start()
+    def test_github_is_asked_once_a_page_is_open(self):
+        found = {"here": "0.9.1", "latest": "0.10.0"}
+        with mock.patch.object(main, "newer", return_value=found) as newer:
+            looking = threading.Thread(target=main.look_for_update, args=(self.console, set()), daemon=True)
+            looking.start()
+            time.sleep(0.2)
+            newer.assert_not_called()
+            with urllib.request.urlopen(self.url + "/events", timeout=5) as events:
+                looking.join(5)
+                newer.assert_called_once()
+                said = (json.loads(line[6:]) for line in events if line.startswith(b"data: "))
+                self.assertEqual(next(each["update"] for each in said if each.get("update")), found)
 
-        self.opened.side_effect = answer_later
-        self.assertIsNone(update.update({8700}, self.port))
-        self.assertEqual(seen, [None])
-        self.run.assert_not_called()
+    def test_a_yes_ends_the_world_for_it(self):
+        self.post("/update")  # nothing was offered
+        self.assertIsNone(self.console.updating)
+        self.console.feed.offer({"here": "0.9.1", "latest": "0.10.0"})
+        self.post("/update")
+        self.assertEqual(self.console.updating, {"here": "0.9.1", "latest": "0.10.0"})
+        self.assertTrue(self.console.feed.update["accepted"])
 
-    def test_no_update_no_page(self):
-        with mock.patch.object(update, "_latest", lambda: "0.9.1"):
-            update.update({8700}, self.port)
-        self.opened.assert_not_called()
+    def test_a_no_takes_the_offer_away(self):
+        self.console.feed.offer({"here": "0.9.1", "latest": "0.10.0"})
+        self.post("/later")
+        self.assertIsNone(self.console.feed.update)
+        self.assertIsNone(self.console.updating)
 
 
 if __name__ == "__main__":

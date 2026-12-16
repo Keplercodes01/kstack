@@ -186,7 +186,22 @@ optgroup, option { background: #061220; color: var(--ink); }
 #zoom.on { display: flex; }
 #zoom img { max-width: 100%; max-height: 100%; border: 1px solid var(--neon); box-shadow: var(--glow); }
 
-@media (prefers-reduced-motion: reduce) { .cursor, #live::before { animation: none; } }
+/* a newer release, offered over the cards: it hides neither the robot nor the chat */
+#update { position: fixed; bottom: 22px; right: 22px; width: min(380px, calc(100vw - 44px)); padding: 16px 18px; z-index: 50; background-color: rgb(4 12 21 / 0.97); box-shadow: 0 0 40px rgb(41 224 255 / 0.22); animation: arrive 0.25s ease-out; }
+#update[hidden] { display: none; }
+@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
+#update .versions { color: #fff; font-size: 16px; font-weight: 700; }
+#update p { margin: 6px 0 0; color: var(--dim); font-size: 12.5px; }
+#update a { color: var(--neon); }
+#update .answers { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 12px; }
+#update .answers[hidden] { display: none; }
+#update .answers a { margin-left: auto; }
+#updateYes { padding: 7px 16px; background: var(--neon); color: #001018; font-weight: 700; letter-spacing: 0.08em; box-shadow: 0 0 14px rgb(41 224 255 / 0.5);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+#updateNo { padding: 6px 12px; border: 1px solid var(--line2); color: var(--dim); letter-spacing: 0.08em; }
+#updateNo:hover { border-color: var(--neon); color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) { .cursor, #live::before, #update { animation: none; } }
 @media (max-width: 1000px) {
   body { display: block; overflow: auto; }
   main { display: flex; flex-direction: column-reverse; gap: 14px; }
@@ -196,6 +211,7 @@ optgroup, option { background: #061220; color: var(--ink); }
   #log { overflow: visible; }
   #dock { position: sticky; bottom: 0; background: var(--bg); }
   .cards { display: none; }
+  #update { top: 12px; bottom: auto; }  /* the request box is at the bottom */
 }
 </style>
 </head>
@@ -263,6 +279,12 @@ optgroup, option { background: #061220; color: var(--ink); }
     </div>
   </section>
 </main>
+<div id="update" class="frame" role="dialog" aria-labelledby="updateTitle" aria-describedby="updateSays" hidden>
+  <div class="bar-title" id="updateTitle">[ UPDATE AVAILABLE ]</div>
+  <div class="versions" id="updateVersions"></div>
+  <p id="updateSays" role="status"></p>
+  <div class="answers"><button id="updateYes">UPDATE</button><button id="updateNo">NOT NOW</button><a id="updateNews" target="_blank" rel="noopener">What's new</a></div>
+</div>
 <div id="zoom"><img alt=""></div>
 <script>
 {
@@ -439,6 +461,7 @@ function show(e) {
     case "clock":
       if (e.t != null) $("clock").textContent = "T+ " + stamp(e.t);
       status(e.agent, e.queued);
+      offer(e.update);
       break;
     case "prompt": {
       $("hello")?.remove();
@@ -522,6 +545,31 @@ async function submit() {
   if (answer.ok) prompt.value = "";
   grow();
 }
+
+/* a newer release: offered, then, once accepted on any page here, this tab shows it installing */
+let offered = null;  // what the corner shows, as text
+let leaving = false;
+function offer(update) {
+  if (leaving && !update) return location.reload();  // kstack has started again already
+  const now = update ? JSON.stringify(update) : null;
+  if (now === offered) return;
+  offered = now;
+  $("update").hidden = !update;
+  if (!update) return;
+  $("updateVersions").textContent = `kstack ${update.here} → ${update.latest}`;
+  $("updateNews").href = `https://github.com/Keplercodes01/kstack/releases/tag/v${update.latest}`;
+  $("updateSays").textContent = update.accepted
+    ? "Ending this world, then installing."
+    : "Updating usually takes under a minute. This world ends, and the robot and the agent's conversation start over.";
+  document.querySelector("#update .answers").hidden = !!update.accepted;
+  if (update.accepted && !leaving) { leaving = true; leave(); }
+}
+async function leave() {  // the page that shows the install comes up at this address
+  try { if ((await fetch("/updating", { cache: "no-store" })).ok) return location.reload(); } catch {}
+  setTimeout(leave, 250);
+}
+$("updateYes").onclick = () => fetch("/update", { method: "POST" });
+$("updateNo").onclick = () => fetch("/later", { method: "POST" });
 
 function connect() {
   const source = new EventSource("/events");
