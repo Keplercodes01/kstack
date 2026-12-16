@@ -14,7 +14,9 @@ from PIL import Image
 FPS = 30
 WIDTH, HEIGHT = 960, 540
 JPEG_QUALITY = 80
-DISTANCE, AZIMUTH, ELEVATION = 5.0, -150.0, -20.0  # from the robot's front left, a little above
+DISTANCE, AZIMUTH, ELEVATION = 3.8, -150.0, -20.0  # from the robot's front left, a little above
+ZOOM_STEP = 1.25  # how many times closer each + brings the camera
+ZOOM_OUT, ZOOM_IN = -5, 5  # steps from DISTANCE: 11.6 m to 1.2 m away
 BARE = (
     mujoco.mjtRndFlag.mjRND_SHADOW,
     mujoco.mjtRndFlag.mjRND_REFLECTION,
@@ -28,6 +30,7 @@ class Video:
         self.changed = threading.Condition()
         self.frame: bytes | None = None
         self.watchers = 0
+        self._zoom = 0  # steps closer than DISTANCE; kept from world to world
         self._renderer = None
         self._camera = None
         self._next = 0.0
@@ -44,8 +47,9 @@ class Video:
         camera = mujoco.MjvCamera()
         camera.type = mujoco.mjtCamera.mjCAMERA_TRACKING
         camera.trackbodyid = model.body(world.body.pelvis).id
-        camera.distance, camera.azimuth, camera.elevation = DISTANCE, AZIMUTH, ELEVATION
+        camera.azimuth, camera.elevation = AZIMUTH, ELEVATION
         self._camera = camera
+        self.zoom(0)
         self._next = 0.0
         with self.changed:
             self.frame = None  # the last world's: a page must not see it as this one's
@@ -54,6 +58,11 @@ class Video:
         if self._renderer is not None:
             self._renderer.close()
         self._renderer = None
+
+    def zoom(self, by: int) -> None:
+        """Move the camera `by` steps closer, or away if negative, as far as it goes."""
+        self._zoom = max(ZOOM_OUT, min(ZOOM_IN, self._zoom + by))
+        self._camera.distance = DISTANCE / ZOOM_STEP**self._zoom
 
     def keep_up(self, world) -> None:
         """Render a frame if one is due and someone is watching."""

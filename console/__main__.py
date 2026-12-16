@@ -377,6 +377,8 @@ class Console:
                 print(f"request at {self.world.time:.1f} s ({kind.model}, {kind.effort}): {prompt!r}", flush=True)
             elif command == "stop" and self.agent:
                 self.agent.interrupt()
+            elif command == "zoom":
+                self.video.zoom(args[0])
             elif command == "new":
                 self.choice = args[0]
                 self.new_world()
@@ -446,6 +448,11 @@ def handler(console: Console, about: dict):
                 console.commands.put(("prompt", prompt, agent_for(model, effort)))
             elif path == "/stop":
                 console.commands.put(("stop",))
+            elif path == "/zoom":
+                by = self._asked().get("by")
+                if by not in (1, -1):
+                    return self._send(400, "text/plain", b"zoom by 1 or -1")
+                console.commands.put(("zoom", by))
             elif path == "/new":
                 choice = choose(about["choice"], self._asked(), about["worlds"])
                 if choice is None:
