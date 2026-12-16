@@ -142,9 +142,9 @@ def add_robot_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--hands", help=f"its hands, the first by default. {offered}")
     parser.add_argument(
         "--body",
-        choices=["full", "upper"],
-        default="full",
-        help="full: the whole humanoid, free-standing (default). upper: pinned pelvis, waist and arms",
+        choices=["upper", "full"],
+        default="upper",
+        help="upper: pinned pelvis, waist, neck, arms and hands (default). full: the whole humanoid, free-standing",
     )
 
 
