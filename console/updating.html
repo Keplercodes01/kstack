@@ -26,57 +26,36 @@ h1 { margin: 14px 0 2px; font-size: 20px; line-height: 1.35; }
 @media (prefers-reduced-motion: reduce) { .bar i { width: 100%; animation: none; opacity: 0.5; } }
 .now { display: flex; justify-content: space-between; gap: 16px; }
 .now b { font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.asking .doing, body:not(.asking) :is(.question, .asking-only) { display: none; }
-.question { display: flex; gap: 12px; margin-top: 22px; }
-button { padding: 9px 18px; border: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
-button:hover { background: rgb(41 224 255 / 0.12); }
-#yes { background: var(--neon); border-color: var(--neon); color: #001018; }
-#yes:hover { box-shadow: 0 0 14px rgb(41 224 255 / 0.5); }
 :focus-visible { outline: 1px solid var(--ink); outline-offset: 2px; }
 p { margin: 18px 0 0; color: var(--dim); font-size: 13px; }
 a { color: var(--neon); }
 code { color: var(--ink); white-space: nowrap; }
 </style>
 </head>
-<body class="asking">
+<body>
 <main>
   <div class="brand">kstack</div>
-  <h1 id="title">Update kstack?</h1>
+  <h1 id="title">Updating kstack</h1>
   <div class="versions">{{here}} → {{latest}}</div>
-  <div class="question"><button id="yes">Update</button><button id="no">Not now</button></div>
-  <div class="bar doing"><i></i></div>
-  <div class="now doing"><span id="now" role="status"></span><b id="time"></b></div>
-  <p class="asking-only">Nothing is downloaded unless you choose Update, which usually takes under a minute. Not now opens the version you have, and asks again next time.</p>
-  <p class="doing" id="wait">This usually takes under a minute. If it takes more than {{minutes}} minutes, kstack stops trying and opens the version you have. You don't need to do anything: this page turns into the console.</p>
+  <div class="bar"><i></i></div>
+  <div class="now"><span id="now" role="status">Downloading from GitHub and installing</span><b id="time"></b></div>
+  <p>This usually takes under a minute. If it takes more than {{minutes}} minutes, kstack stops trying and opens {{here}} again. You don't need to do anything: this page turns into the console.</p>
   <p><a href="{{repo}}/releases/tag/v{{latest}}" target="_blank" rel="noopener">What's new in {{latest}}</a>. To stop being asked, run <code>kstack --auto-update off</code>.</p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-let yes = null;  // the answer, once given
 let gone = 0;  // when kstack last stopped answering: it is starting again, as the new version
 function say(now, title) {
   $("now").textContent = now;
   if (title) $("title").textContent = title;
 }
-function answered(answer) {
-  if (yes !== null || answer === null) return;
-  yes = answer;
-  document.body.classList.remove("asking");
-  $("wait").hidden = !yes;
-  if (yes) say("Downloading from GitHub and installing", "Updating kstack");
-  else say("Starting {{here}}", "Opening kstack");
-}
-for (const id of ["yes", "no"]) $(id).onclick = async () => {
-  try { if ((await fetch("/" + id, { method: "POST" })).ok) answered(id === "yes"); } catch {}
-};
 async function ask() {
   let answer = null;
   try { answer = await fetch("/updating", { cache: "no-store" }); } catch {}
   if (answer?.ok) {
-    const { yes: said, seconds, failed } = await answer.json();
-    answered(said);
+    const { seconds, failed } = await answer.json();
     gone = 0;
-    $("time").textContent = yes ? `${seconds} s` : "";
+    $("time").textContent = `${seconds} s`;
     if (failed) say("Opening {{here}} instead", "The update didn't work");
   } else if (answer) {  // the console answers here now, and knows nothing of this page
     return location.reload();
@@ -84,7 +63,6 @@ async function ask() {
     gone ||= Date.now();
     const closed = Date.now() - gone > 30000;
     document.body.classList.toggle("stopped", closed);
-    if (closed) document.body.classList.remove("asking");
     if (closed) { say("Open it again to start it.", "kstack has closed"); $("time").textContent = ""; }
     else if ($("title").textContent === "Updating kstack") say("Installed. Starting {{latest}}");
   }
