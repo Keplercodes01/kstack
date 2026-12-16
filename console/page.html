@@ -30,10 +30,6 @@ body {
   color: var(--ink); font: 14px/1.6 var(--mono);
   display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
 }
-body::after { /* scanlines, drawn once */
-  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
-  background: repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / 0.16) 2px 3px);
-}
 button, select { font: inherit; color: inherit; cursor: pointer; }
 button { border: 0; background: none; }
 :focus-visible { outline: 1px solid var(--neon); outline-offset: 2px; box-shadow: var(--glow); }
@@ -166,11 +162,14 @@ optgroup, option { background: #061220; color: var(--ink); }
 #world .scroll { flex: 1; min-height: 0; display: grid; grid-template-rows: var(--screen) 12px minmax(0, 1fr); }
 #screen { position: relative; min-height: 0; padding: 6px; }
 #screen img { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
-#screen .scan { position: absolute; inset: 6px; pointer-events: none; background: repeating-linear-gradient(transparent 0 3px, rgb(41 224 255 / 0.035) 3px 4px); }
 .hud { position: absolute; font-size: 12px; padding: 3px 9px; background: rgb(2 8 14 / 0.72); border: 1px solid var(--line2); letter-spacing: 0.06em; }
 #clock { top: 16px; left: 16px; color: var(--neon); text-shadow: var(--glow); font-weight: 700; font-size: 14px; }
 #live { top: 16px; right: 16px; color: var(--ink); display: flex; align-items: center; gap: 7px; }
 #live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 8px var(--red); animation: blink 1.6s steps(1) infinite; }
+#lens { bottom: 16px; left: 16px; padding: 0; display: flex; }
+#lens button { width: 32px; height: 30px; color: var(--neon); font-size: 18px; line-height: 1; }
+#lens button + button { border-left: 1px solid var(--line2); }
+#lens button:hover { background: rgb(41 224 255 / 0.18); }
 #agentHud { bottom: 16px; right: 16px; color: var(--dim); }
 #agentHud.on { color: #001018; background: var(--neon); border-color: var(--neon); box-shadow: var(--glow); }
 .cards { display: grid; grid-template-columns: var(--cards) 12px minmax(0, 1fr); min-height: 0; }
@@ -239,9 +238,9 @@ optgroup, option { background: #061220; color: var(--ink); }
     <div class="scroll">
       <div id="screen" class="frame">
         <img id="video" alt="The robot in its world, live">
-        <div class="scan"></div>
         <div class="hud" id="clock">T+ 0.0 s</div>
         <div class="hud" id="live">LIVE</div>
+        <div class="hud" id="lens"><button id="farther" title="Zoom out" aria-label="Zoom out">−</button><button id="closer" title="Zoom in" aria-label="Zoom in">+</button></div>
         <div class="hud" id="agentHud">AGENT IDLE</div>
       </div>
       <div id="splitScreen" class="split rows" role="separator" aria-orientation="horizontal" aria-label="Resize camera and cards" tabindex="0" title="Drag to resize; double-click to reset"></div>
@@ -570,6 +569,7 @@ effortBar.onkeydown = (e) => {
 };
 send.onclick = submit;
 $("stop").onclick = () => fetch("/stop", { method: "POST" });
+for (const [id, by] of [["closer", 1], ["farther", -1]]) $(id).onclick = () => fetch("/zoom", { method: "POST", body: JSON.stringify({ by }) });
 $("new").onclick = () => {
   if (!confirm("Start a new world? The robot and the agent's conversation both start over.")) return;
   fetch("/new", { method: "POST" });
