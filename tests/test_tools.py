@@ -57,7 +57,7 @@ class Instructions(ToolsTest):
         rules = text.index("THE RULES")
         self.assertLess(rules, 1500)  # within the first lines, before anything else
         for rule in (
-            "1. Balance is paramount", "The world never waits", "Saving the motion file is acting", "4. Start soon. Right before you write, call clock()",
+            "1. Balance is paramount", "The world never waits", "Saving the motion file is acting", "4. Write short chunks. Plan before you call clock()",
             "Edit, don't rewrite", "Keep looking", "Change course at once",
             "safe to hold", "9. Nothing checks your work",
             "You choose what you see", "11. Never give up", "12. Move from the instant you receive the message",
