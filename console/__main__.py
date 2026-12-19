@@ -78,6 +78,7 @@ MODELS = {
         "gpt-6-luna": "GPT-6 Luna",
     },
     "agy": {
+        "gemini-helium": "Gemini Helium",
         "gemini-4-neon": "Gemini 4 Neon", "gemini-4-carbon": "Gemini 4 Carbon", "gemini-4-hydrogen": "Gemini 4 Hydrogen",
     },
 }  # fmt: skip
