@@ -46,7 +46,7 @@ kstack starts right away and looks for a newer release once the page is open; if
   | `h2`: Unitree H2, 1.8 m | `rigid`: no moving fingers | 31 |
   | `g1`: Unitree G1, 1.3 m, no neck | `dex3`: Dex3, three fingers; `dex1`: Dex1 gripper; `rigid`: no moving fingers | 43, 33, 29 |
 
-  The maker's URDF is loaded untouched and edited in memory. Each joint gets a motor: torque = stiffness × (target − angle) − damping × speed + torque, capped at the rated torque. `--body upper` (the default) pins the pelvis and freezes the legs; `--body full` stands on its own and can fall. Nothing outside `kstack/robots.py` knows which robot it is, so adding one means putting its files in `models/` and describing it there: its key links, its face and its hands.
+  The maker's URDF is loaded untouched and edited in memory. Each joint gets a motor: torque = stiffness × (target − angle) − damping × speed + torque, capped at what a real electric motor can give at that speed (the rated torque at rest, none at the URDF's top speed). `--body upper` (the default) pins the pelvis and freezes the legs; `--body full` stands on its own and can fall. Nothing outside `kstack/robots.py` knows which robot it is, so adding one means putting its files in `models/` and describing it there: its key links, its face and its hands.
 - **The world never stops.** It runs in real time at 1× from the moment it starts, while the agent thinks, writes and looks. A real robot doesn't pause for its brain, so this one doesn't either.
 - **The motion file.** The agent edits `motion.traj` with its normal file tools. Saving puts it into effect within about 0.2 s, while the robot moves:
 
@@ -55,7 +55,7 @@ kstack starts right away and looks for a newer release once the page is open; if
   @ 12.8 right_shoulder_pitch -90 right_elbow.stiffness 0 right_elbow.torque 5
   ```
 
-  Absolute times in seconds, only the channels that change, straight lines between rows. A joint's name sets its target angle in degrees; `.stiffness`, `.damping` and `.torque` drive its motor. Rows whose time has passed are skipped. Every save is checked against joint limits, speed limits and motor ranges; a file that fails is not taken, and the previous plan keeps playing.
+  Absolute times in seconds, only the channels that change, straight lines between rows. A joint's name sets its target angle in degrees; `.stiffness`, `.damping` and `.torque` drive its motor. Rows whose time has passed are skipped. Nothing is refused that a body would handle itself: a fast move is made as fast as the motors allow, the motor's aim stops at a joint's limit, as a real robot's controller does, and a motor's output is clipped to its rated torque. Only stiffness and damping are checked, against the range known to be stable; a file outside it is not taken, and the previous plan keeps playing.
 - **Feedback is raw.** Every 0.1 s the world records what each motor was aiming for (`plan`) and where each joint really was (`real`), plus touch on patches of skin covering the whole body (39 on the H2 Plus), each as a pressing and a shear force (fingertips and finger bases, palms, heels, toes, head, chest, back, pelvis, upper arms, forearms, thighs, shins), which way gravity pulls in the pelvis, torso, head, palms and feet, and, for the full body, the pelvis tilt and height. Both cameras take a frame every 0.5 s:
 
   ```
@@ -66,7 +66,7 @@ kstack starts right away and looks for a newer release once the page is open; if
   Nothing is compared, flagged or scored for the agent. It reads the gap between plan and real, and the pictures, and works out what went wrong itself.
 - **Senses.** The agent sees through two cameras: one in the face, at eye height, which turns with the neck (or, on a robot without one, the waist), and an outside third-person camera that follows the robot from the front left and above, so it can see its whole body in the world. It picks one per look and switches as it likes. It knows its body from a plain-text description: every link, joint axis, limit, mass and motor.
 
-The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to start soon rather than pad the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, to measure its own delay from the times in its replies, and never to give up: it has no choice but to try.
+The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to move the moment it is asked, to save right away rather than calculate the timing or pad the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, to move the rows on and save again when a save lands too late, to stay with a long task instead of signing off, and never to give up: it has no choice but to try.
 
 ## Tools
 

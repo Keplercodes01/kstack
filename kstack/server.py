@@ -61,7 +61,8 @@ def build_server(tools: Tools) -> MCPServer:
     async def body(ctx: Context) -> list:
         """Your body, as reference: every link (position, axis, mass), every joint (limits,
         speed, torque, default stiffness and damping), the motors, the hands, the touch
-        patches and the camera. Read it once before you plan; look things up as needed."""
+        patches and the camera. Read it once, while your first move plays; look things up
+        as needed."""
         return answer("body()", lambda: [tools.body()])
 
     @server.tool(structured_output=False, description=LOOK)

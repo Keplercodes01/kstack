@@ -57,10 +57,11 @@ class Instructions(ToolsTest):
         rules = text.index("THE RULES")
         self.assertLess(rules, 1500)  # within the first lines, before anything else
         for rule in (
-            "1. Balance is paramount", "The world never waits", "Saving the motion file is acting", "Start soon",
+            "1. Balance is paramount", "The world never waits", "Saving the motion file is acting", "4. Save right away",
             "Edit, don't rewrite", "Keep looking", "Change course at once",
-            "safe to hold", "Measure your own delay", "Nothing checks your work",
-            "You choose what you see", "Never give up",
+            "safe to hold", "9. Don't work out your delay, correct it", "Nothing checks your work",
+            "You choose what you see", "Never give up", "13. Move from the instant you receive the message",
+            "14. Stay around",
         ):
             self.assertIn(rule, text)
         self.assertNotIn("Cover your thinking", text)
@@ -73,6 +74,7 @@ class Instructions(ToolsTest):
         self.assertNotIn("pelvis sensed", text)
         self.assertNotIn("balanced stance", text)
         self.assertIn("3. Plan the whole task", text)
+        self.assertIn("2. Move right away, before you read or plan anything more: make a small first move", text)
 
     def test_the_body_is_its_own_reference(self):
         text = self.tools.body()
@@ -167,6 +169,7 @@ class FullBody(ToolsTest):
         self.assertIn("if you move carelessly it falls over", self.tools.instructions())
         self.assertIn("3. Before anything else, get into a balanced stance", self.tools.instructions())
         self.assertIn("4. Plan the whole task", self.tools.instructions())
+        self.assertIn("start bending into the balanced stance of step 3", self.tools.instructions())
 
 
 if __name__ == "__main__":
