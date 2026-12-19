@@ -8,7 +8,7 @@ commands; meta.json lists each with the sim time at which the agent began on it.
         state.log    every 0.1 s: plan and real angles of every joint, pelvis and touch
         motion.log   every version of the motion file the agent saved, and what became of it
         objects.log  true object poses every 0.1 s, never shown to the agent
-        frames/      every frame from both cameras, one each every 0.5 s
+        frames/      every frame from both cameras, one each every 0.25 s
 
 Nothing is ever deleted: clearing out old rollouts is up to whoever keeps them.
 """

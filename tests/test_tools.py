@@ -101,8 +101,8 @@ class Look(ToolsTest):
         self.assertIn("shear_right_index_tip", names_in(text))
         self.assertNotIn("right_index_PIP", names_in(text))  # fingers are left out
         self.assertIn("right_index_PIP", names_in(text_of(self.tools.look(fingers=True))))
-        self.assertEqual(frames_in(reply), ["head camera at t=0.0 s"])
-        self.assertNotIn("outside camera at t=0.0 s", reply)  # one camera at a time
+        self.assertEqual(frames_in(reply), ["head camera at t=0.00 s"])
+        self.assertNotIn("outside camera at t=0.00 s", reply)  # one camera at a time
         self.assertIsInstance(reply[2], Jpeg)
         self.assertEqual(self.world.time, 0.0)  # looking does not move anything
 
@@ -117,19 +117,19 @@ class Look(ToolsTest):
         self.assertEqual(lines[note - 1].split()[:3], ["@", "0.1", "real"])
         self.assertEqual(lines[2].split()[1:3], ["0.1", "plan"])
         self.assertIn("right_elbow", lines[note + 1])  # the elbow starts moving right after
-        self.assertEqual(frames_in(reply), ["head camera at t=0.5 s", "head camera at t=1.0 s"])
+        self.assertEqual(frames_in(reply), [f"head camera at t={t} s" for t in ("0.25", "0.50", "0.75", "1.00")])
 
     def test_a_long_span_carries_six_frames_ending_on_the_latest(self):
         self.world.advance(5.0)
         frames = frames_in(self.tools.look(since=0.0))
         self.assertEqual(len(frames), 6)
-        self.assertEqual(frames[-1], "head camera at t=5.0 s")
+        self.assertEqual(frames[-1], "head camera at t=5.00 s")
 
     def test_the_agent_chooses_the_camera(self):
         self.world.advance(2.0)
         outside = self.tools.look(since=0.0, camera="outside")
         captions = [p for p in outside if isinstance(p, str) and "camera at" in p]
-        self.assertEqual(captions, [f"outside camera at t={t} s" for t in ("0.5", "1.0", "1.5", "2.0")])
+        self.assertEqual(captions, [f"outside camera at t={t} s" for t in ("0.25", "0.50", "1.00", "1.25", "1.75", "2.00")])
         head = self.tools.look(since=0.0)
         self.assertNotEqual(outside[2].data, head[2].data)
         with self.assertRaises(Refused):
@@ -150,7 +150,7 @@ class Look(ToolsTest):
         frames = sorted(path.name for path in (self.workspace / "frames").glob("*.jpg"))
         self.assertEqual(
             frames,
-            [f"t{t}_{camera}.jpg" for t in ("0003.50", "0004.00", "0004.50", "0005.00") for camera in ("head", "outside")],
+            [f"t{t}_{camera}.jpg" for t in ("0003.25", "0003.50", "0003.75", "0004.00", "0004.25", "0004.50", "0004.75", "0005.00") for camera in ("head", "outside")],
         )
         meta = json.loads((self.rollout.dir / "meta.json").read_text())
         self.assertEqual(meta["commands"], [{"sim_time": 5.0, "command": "wave"}])

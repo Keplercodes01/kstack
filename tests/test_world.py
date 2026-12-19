@@ -64,12 +64,12 @@ class WorldTest(unittest.TestCase):
 
 
 class Recording(WorldTest):
-    def test_a_moment_every_tenth_and_a_frame_every_half_second(self):
+    def test_a_moment_every_tenth_and_a_frame_every_quarter_second(self):
         self.world.advance(2.0)
         view = self.world.view(-1)
         self.assertEqual([m.time for m in view.moments], [round(0.1 * i, 1) for i in range(21)])
         for camera in ("head", "outside"):
-            self.assertEqual([f.time for f in view.frames if f.camera == camera], [0.0, 0.5, 1.0, 1.5, 2.0])
+            self.assertEqual([f.time for f in view.frames if f.camera == camera], [0.25 * i for i in range(9)])
         self.assertTrue(view.frames[0].jpeg.startswith(b"\xff\xd8"))
         self.assertNotEqual(view.frames[0].jpeg, view.frames[1].jpeg)  # two different views
 
@@ -78,7 +78,7 @@ class Recording(WorldTest):
         view = self.world.view(1.0)
         self.assertEqual(view.now, 2.0)
         self.assertEqual(view.moments[0].time, 1.1)
-        self.assertEqual([(f.time, f.camera) for f in view.frames], [(1.5, "head"), (1.5, "outside"), (2.0, "head"), (2.0, "outside")])
+        self.assertEqual([(f.time, f.camera) for f in view.frames], [(t, camera) for t in (1.25, 1.5, 1.75, 2.0) for camera in ("head", "outside")])
         latest = self.world.view(None)
         self.assertEqual([m.time for m in latest.moments], [2.0])
         self.assertEqual([(f.time, f.camera) for f in latest.frames], [(2.0, "head"), (2.0, "outside")])
@@ -182,8 +182,8 @@ class Rollouts(WorldTest):
         self.assertTrue(state[0].startswith("@ 0.0 plan waist_yaw "))
         self.assertTrue(state[1].startswith("@ 0.0 real waist_yaw "))
         self.assertIn("right_index_PIP", state[0])  # every joint
-        self.assertEqual(len(list((folder / "frames").glob("*_head.jpg"))), 6)  # 0.0 to 2.5 s
-        self.assertEqual(len(list((folder / "frames").glob("*_outside.jpg"))), 6)
+        self.assertEqual(len(list((folder / "frames").glob("*_head.jpg"))), 11)  # 0.0 to 2.5 s
+        self.assertEqual(len(list((folder / "frames").glob("*_outside.jpg"))), 11)
         log = (folder / "motion.log").read_text()
         self.assertIn("### 0.2 s: motion file in effect, rows up to 1 s\n@ 1.0 right_elbow 30\n", log)
         self.assertIn("### 1.7 s: motion file refused", log)

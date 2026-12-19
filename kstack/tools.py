@@ -230,7 +230,7 @@ class Tools:
 
         reply: Reply = [text]
         for frame in _spread([f for f in view.frames if f.camera == camera], MAX_FRAMES):
-            reply += [f"{camera} camera at t={frame.time:.1f} s", Jpeg(frame.jpeg)]
+            reply += [f"{camera} camera at t={frame.time:.2f} s", Jpeg(frame.jpeg)]
         self._write_workspace(view.now)
         return reply
 
