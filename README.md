@@ -66,7 +66,7 @@ kstack starts right away and looks for a newer release once the page is open; if
   Nothing is compared, flagged or scored for the agent. It reads the gap between plan and real, and the pictures, and works out what went wrong itself.
 - **Senses.** The agent sees through two cameras: one in the face, at eye height, which turns with the neck (or, on a robot without one, the waist), and an outside third-person camera that follows the robot from the front left and above, so it can see its whole body in the world. It picks one per look and switches as it likes. It knows its body from a plain-text description: every link, joint axis, limit, mass and motor.
 
-The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to start soon rather than pad the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, to measure its own delay from the times in its replies, and never to give up: it has no choice but to try.
+The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to move the moment it is asked, to save right away rather than calculate the timing or pad the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, to move the rows on and save again when a save lands too late, to stay with a long task instead of signing off, and never to give up: it has no choice but to try.
 
 ## Tools
 
