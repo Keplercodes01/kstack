@@ -25,8 +25,10 @@ import subprocess
 import sys
 import threading
 import time
+import tomllib
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import metadata
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -45,6 +47,18 @@ from .update import choose as choose_updates, install, newer, outcome, page_is_o
 from .video import Video
 
 PAGE = Path(__file__).with_name("page.html")
+PYPROJECT = Path(__file__).parent.parent / "pyproject.toml"
+
+
+def version() -> str | None:
+    """The version running: the installed one, or in a clone the one its pyproject.toml names."""
+    try:
+        return metadata.version("kstack")
+    except metadata.PackageNotFoundError:
+        try:
+            return tomllib.loads(PYPROJECT.read_text())["project"]["version"]
+        except (OSError, KeyError, tomllib.TOMLDecodeError):
+            return None
 FOLDER = Path.home() / "dev" / "kstack-agents" / "console"  # the agent's folder, emptied for every new world
 DEFAULT_PORT = 8700
 TICK = 0.001  # seconds the loop sleeps between catching up with the wall clock
@@ -628,7 +642,7 @@ def main() -> int:
     about = {
         "choice": choice, "worlds": worlds, "model": args.model or next(iter(models)),
         "effort": args.effort, "models": models, "efforts": EFFORTS, "robots": OFFERED, "bodies": FORMS,
-        "updated": updated,
+        "updated": updated, "version": version(),
     }  # fmt: skip
     server = ThreadingHTTPServer((args.host, args.port), handler(console, about))
     server.daemon_threads = True
