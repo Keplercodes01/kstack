@@ -66,7 +66,7 @@ kstack starts right away and looks for a newer release once the page is open; if
   Nothing is compared, flagged or scored for the agent. It reads the gap between plan and real, and the pictures, and works out what went wrong itself.
 - **Senses.** The agent sees through two cameras: one in the face, at eye height, which turns with the neck (or, on a robot without one, the waist), and an outside third-person camera that follows the robot from the front left and above, so it can see its whole body in the world. It picks one per look and switches as it likes. It knows its body from a plain-text description: every link, joint axis, limit, mass and motor.
 
-The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to move the moment it is asked, to save right away rather than calculate the timing or pad the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, to move the rows on and save again when a save lands too late, to stay with a long task instead of signing off, and never to give up: it has no choice but to try.
+The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to move the moment it is asked, to read the clock right before it writes and start its rows a few seconds after it rather than pad the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, to stay with a long task instead of signing off, and never to give up: it has no choice but to try.
 
 ## Tools
 
@@ -76,6 +76,7 @@ The agent reaches the robot only through an MCP server over HTTP:
 |---|---|
 | `instructions()` | Read first. A short plain-English guide: the rules, how to work, the motion file format and the feedback |
 | `body()` | The body as reference: every link, joint, limit and motor, the hands, touch patches and camera |
+| `clock()` | The current sim time, nothing else. The agent thinks while the world runs, so the "now" of its last look is stale by the time it writes; it reads the clock right before writing and times its rows from that |
 | `look(since=None, command="", fingers=False, camera="head")` | Everything that happened after sim time `since`, or only the current moment without it. Returns at once with plan and real lines, touch, notes on saved files and up to 6 frames from the chosen camera, `head` or `outside` |
 
 `look` keeps no state between calls, so any number of agents can watch one robot.
@@ -92,7 +93,7 @@ kstack [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [-
 
 In a clone, `.venv/bin/python -m console` does the same, without making the app.
 
-The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's three tools plus reading and editing files in that folder and no shell, as in the benchmark.
+The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's four tools plus reading and editing files in that folder and no shell, as in the benchmark.
 
 - Pick the world, the robot, its body and its hands at the top of the page. Each change starts a new world, and the suggested requests fit the world you picked.
 - Pick the model and effort for each request. Switching keeps the conversation, unless the new model runs in another CLI: then a new conversation starts, in the same world.
@@ -155,7 +156,7 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 | `kstack/body.py` | Loads any of them and builds either body form: motors, touch, gravity, cameras |
 | `kstack/motion.py` | Parses and checks the motion file, builds the paths |
 | `kstack/world.py` | The real-time loop: physics, taking saved files, recording, the feedback format |
-| `kstack/tools.py` | The three tools and the agent's guide |
+| `kstack/tools.py` | The four tools and the agent's guide |
 | `kstack/server.py` | The MCP server |
 | `kstack/spec.py` | The body description text |
 | `kstack/scenes.py` | The worlds that come with kstack; loads one, or any other, from its XML file |
@@ -173,7 +174,7 @@ kbench runs a task with a model and judges it from the sim's true state, which t
 
 The model's name picks its agent, which must be installed and signed in as for the console: `claude-*` runs in Claude Code, `gpt-*` in Codex (for example `gpt-6.3-astra`), `gemini-*` in Antigravity (for example `gemini-4-hydrogen`).
 
-A trial starts a fresh world, the Room with the H2 Plus, then runs the agent (`claude -p`, `codex exec` or `agy -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's three tools plus reading and editing files inside that folder. It gets no shell, none of your own settings for its CLI and no memory, so it works out its kinematics on the fly. One difference remains: Codex's models call every tool from inside a JavaScript sandbox (no files, no network), so a Codex agent can compute with code, where the others can't; it also has no tool to read a file, only to patch one. Antigravity shows its agent the robot's tools by name only, so the agent may also read the tools' descriptions from Antigravity's own data folder; it keeps a task list too. Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
+A trial starts a fresh world, the Room with the H2 Plus, then runs the agent (`claude -p`, `codex exec` or `agy -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's four tools plus reading and editing files inside that folder. It gets no shell, none of your own settings for its CLI and no memory, so it works out its kinematics on the fly. One difference remains: Codex's models call every tool from inside a JavaScript sandbox (no files, no network), so a Codex agent can compute with code, where the others can't; it also has no tool to read a file, only to patch one. Antigravity shows its agent the robot's tools by name only, so the agent may also read the tools' descriptions from Antigravity's own data folder; it keeps a task list too. Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
 
 Each trial adds one line to `results/<date>.jsonl` with:
 - the outcome: passed, failed, or void (the agent broke, or the sim fell behind real time)
