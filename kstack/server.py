@@ -1,4 +1,4 @@
-"""The MCP server: the agent's three tools over HTTP on this machine.
+"""The MCP server: the agent's four tools over HTTP on this machine.
 
 The world runs on the main thread and never waits for the server. A tool call
 only reads what the world has recorded, so the server runs on its own thread
@@ -18,8 +18,8 @@ INSTRUCTIONS = (
     "Call instructions() first, before anything else, and follow its rules exactly. You "
     "control a simulated humanoid robot in a world that runs in real time and never pauses. "
     "You move it by writing joint angles over time into a motion file (saving it is acting), "
-    "you see with look (through your own eyes, or from outside if you choose), body() describes "
-    "your body. "
+    "you see with look (through your own eyes, or from outside if you choose), clock() tells "
+    "the time, body() describes your body. "
     "Nothing tells you when something goes wrong; you compare and correct."
 )
 
@@ -64,6 +64,12 @@ def build_server(tools: Tools) -> MCPServer:
         patches and the camera. Read it once, while your first move plays; look things up
         as needed."""
         return answer("body()", lambda: [tools.body()])
+
+    @server.tool(structured_output=False)
+    async def clock(ctx: Context) -> list:
+        """The current sim time, nothing else. Call it right before you write the motion
+        file, and time the rows from it."""
+        return answer("clock()", lambda: [tools.clock()])
 
     @server.tool(structured_output=False, description=LOOK)
     async def look(

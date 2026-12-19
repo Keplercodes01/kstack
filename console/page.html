@@ -390,6 +390,7 @@ function action(e) {
   }
   if (e.name === "instructions") return step("READ", "the instructions", e.t);
   if (e.name === "body") return step("READ", "its body", e.t);
+  if (e.name === "clock") return step("CLOCK", "the time", e.t);
   if (e.name === "Edit" || e.name === "Write") {
     count.edits++;
     if (i.old_string == null && i.new_string == null && i.content == null) return step(e.name.toUpperCase(), short(i.file_path), e.t);

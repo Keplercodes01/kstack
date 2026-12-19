@@ -57,15 +57,16 @@ class Instructions(ToolsTest):
         rules = text.index("THE RULES")
         self.assertLess(rules, 1500)  # within the first lines, before anything else
         for rule in (
-            "1. Balance is paramount", "The world never waits", "Saving the motion file is acting", "4. Save right away",
+            "1. Balance is paramount", "The world never waits", "Saving the motion file is acting", "4. Start soon. Right before you write, call clock()",
             "Edit, don't rewrite", "Keep looking", "Change course at once",
-            "safe to hold", "9. Don't work out your delay, correct it", "Nothing checks your work",
-            "You choose what you see", "Never give up", "13. Move from the instant you receive the message",
-            "14. Stay around",
+            "safe to hold", "9. Nothing checks your work",
+            "You choose what you see", "11. Never give up", "12. Move from the instant you receive the message",
+            "13. Stay around",
         ):
             self.assertIn(rule, text)
         self.assertNotIn("Cover your thinking", text)
         self.assertNotIn("where(", text)
+        self.assertNotIn("delay", text)  # the clock gives the time; nothing to work out
         self.assertIn(str(self.motion), text)
         self.assertIn("The file does not exist until you first write it.", text)
         self.assertIn("Do not save memory notes", text)
@@ -81,6 +82,13 @@ class Instructions(ToolsTest):
         for name in self.body.names:
             self.assertIn(f'"joint": "{name}"', text)
         self.assertTrue(text.startswith("BODY"))
+
+
+class Clock(ToolsTest):
+    def test_the_clock_tells_the_time_and_nothing_else(self):
+        self.assertEqual(self.tools.clock(), "now 0.0 s.")
+        self.world.advance(1.3)
+        self.assertEqual(self.tools.clock(), "now 1.3 s.")
 
 
 class Look(ToolsTest):

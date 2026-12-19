@@ -25,7 +25,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ROBOT_TOOLS = ("instructions", "body", "look")
+ROBOT_TOOLS = ("instructions", "body", "look", "clock")
 # A Claude Code session sets CLAUDE* variables for the programs it starts. When
 # kbench itself runs inside one, they must not reach the agent, which is a
 # session of its own. Only those saying where Claude Code keeps its login stay.
