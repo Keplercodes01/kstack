@@ -140,12 +140,21 @@ class MotionFile(WorldTest):
     def test_a_refused_file_leaves_the_old_plan_playing(self):
         self.save("@ 2.0 right_elbow 40\n")
         self.world.advance(1.0)
-        self.save("@ 2.0 right_elbow 400\n")
+        self.save("@ 2.0 right_elbow 0 right_elbow.stiffness -1\n")
         self.world.advance(1.5)
         refused = self.notes()[-1]
         self.assertTrue(refused.startswith("motion file refused, the previous plan keeps playing: line 1"))
         self.assertIn("outside its limits", refused)
         self.assertAlmostEqual(self.real("right_elbow"), 40, delta=3)
+
+    def test_a_target_past_the_limit_stops_at_the_limit(self):
+        upper = next(j.upper for j in self.world.body.joints if j.name == "right_elbow")
+        self.save("@ 1.0 right_elbow 400\n")
+        self.world.advance(2.0)
+        self.assertIn("in effect", self.notes()[-1])
+        elbow = self.world.body.names.index("right_elbow")
+        self.assertAlmostEqual(self.world.commanded[elbow], upper)  # plan shows the limit, not 400
+        self.assertAlmostEqual(self.real("right_elbow"), upper, delta=3)
 
     def test_deleting_the_file_holds_where_it_is_commanded(self):
         self.save("@ 4.0 right_elbow 80\n")
@@ -165,7 +174,7 @@ class Rollouts(WorldTest):
     def test_everything_is_written_as_it_happens(self):
         self.save("@ 1.0 right_elbow 30\n")
         self.world.advance(1.5)
-        self.save("@ 1.0 right_elbow 30\n@ 2.0 right_elbow 999\n")
+        self.save("@ 1.0 right_elbow 30\n@ 2.0 right_elbow.stiffness -1\n")
         self.world.advance(1.0)
         self.rollout.close()
         folder = self.rollout.dir

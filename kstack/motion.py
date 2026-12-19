@@ -76,11 +76,13 @@ def parse(text: str, channel_names: list[str]) -> list[Row]:
 
 
 def plan(rows: list[Row], channels: list[Channel], now: float, current: np.ndarray) -> Paths:
-    """Safety-check every future row and return each channel's path from `now`.
+    """Check every future row and return each channel's path from `now`.
 
     `current` is what each channel is commanded to at `now`. Rows at or before
-    `now` are ignored. Raises MotionError naming the first row that breaks a
-    limit or a speed limit.
+    `now` are ignored. Raises MotionError naming the first row outside the range
+    of a channel that is not clipped (stiffness and damping); a clipped channel
+    (an angle) takes any value, and `sample` stops it at its limit. There is no
+    speed limit: a fast move is the motors' to make, as fast as physics lets them.
     """
     index = {channel.name: i for i, channel in enumerate(channels)}
     times = [[now] for _ in channels]
@@ -92,24 +94,26 @@ def plan(rows: list[Row], channels: list[Channel], now: float, current: np.ndarr
             i = index[name]
             channel = channels[i]
             where = f"line {row.line} (time {row.time:g}): {name}"
-            if not channel.lower <= target <= channel.upper:
+            if not channel.clipped and not channel.lower <= target <= channel.upper:
                 raise MotionError(
                     f"{where} {target:g} {channel.unit} is outside its limits "
                     f"[{channel.lower:.4g}, {channel.upper:.4g}]"
-                )
-            span = row.time - times[i][-1]
-            speed = abs(target - values[i][-1]) / span
-            if speed > channel.max_velocity:
-                raise MotionError(
-                    f"{where} would move from {values[i][-1]:g} to {target:g} {channel.unit} in "
-                    f"{span:g} s = {speed:.0f} {channel.unit}/s, above its limit of "
-                    f"{channel.max_velocity:.0f} {channel.unit}/s"
                 )
             times[i].append(row.time)
             values[i].append(target)
     return [(np.array(t), np.array(v)) for t, v in zip(times, values)]
 
 
-def sample(paths: Paths, time: float) -> np.ndarray:
-    """Commanded value of every channel at `time`; each holds after its last row."""
-    return np.array([np.interp(time, t, v) for t, v in paths])
+def bounds(channels: list[Channel]) -> tuple[np.ndarray, np.ndarray]:
+    """Where each clipped channel stops; a channel that is not clipped never needs it."""
+    inf = float("inf")
+    lower = np.array([c.lower if c.clipped else -inf for c in channels])
+    upper = np.array([c.upper if c.clipped else inf for c in channels])
+    return lower, upper
+
+
+def sample(paths: Paths, time: float, limits: tuple[np.ndarray, np.ndarray] | None = None) -> np.ndarray:
+    """Commanded value of every channel at `time`; each holds after its last row and,
+    given `limits` from `bounds`, stops at its limit."""
+    values = np.array([np.interp(time, t, v) for t, v in paths])
+    return values if limits is None else np.clip(values, *limits)

@@ -18,6 +18,7 @@ import math
 import re
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Callable
 
 import mujoco
@@ -61,8 +62,9 @@ class Joint:
     name: str  # the model's name without the "_joint" suffix
     lower: float
     upper: float
-    max_velocity: float  # per second
+    max_velocity: float  # the motor's top speed, per second
     qpos_adr: int
+    dof_adr: int
     actuator: int
     max_torque: float  # the motor's rating
     stiffness: float  # default, torque per unit of angle
@@ -85,7 +87,7 @@ class Joint:
 
 # What the agent commands for every joint, over time, in the motion file. The
 # angle channel goes by the joint's own name; the others add a suffix. The
-# motor applies, capped at its rating:
+# motor applies, capped at what it can give at its speed (see Body.command):
 #   torque = stiffness * (angle target - angle) - damping * angular speed + torque
 CHANNELS = ("angle", "stiffness", "damping", "torque")
 MAX_GAIN_FACTOR = 4.0  # stiffness and damping go from 0 to this many times the default
@@ -96,8 +98,8 @@ class Channel:
     name: str  # "right_elbow" for the angle, "right_elbow.torque" and so on for the rest
     lower: float
     upper: float
-    max_velocity: float  # fastest allowed change per second; infinite if unlimited
     unit: str
+    clipped: bool  # a value outside [lower, upper] is clipped to it; otherwise the file is refused
 
 
 # What a free-standing body senses about its own pelvis, as an IMU would.
@@ -227,15 +229,20 @@ class Body:
 
     @property
     def channels(self) -> list[Channel]:
-        """Every commandable channel: all angles, then all stiffnesses, dampings, torques."""
-        out = [Channel(j.name, j.lower, j.upper, j.max_velocity, j.unit) for j in self.joints]
+        """Every commandable channel: all angles, then all stiffnesses, dampings, torques.
+
+        Nothing a body would handle itself is refused: the motor's aim stops at the joint's
+        limit, as a real robot's controller does, and any torque may be asked for, since the
+        motor clips its output to its rating. Only stiffness and damping outside the range
+        checked stable refuse the file."""
         inf = float("inf")
+        out = [Channel(j.name, j.lower, j.upper, j.unit, clipped=True) for j in self.joints]
         for j in self.joints:
-            out.append(Channel(f"{j.name}.stiffness", 0.0, MAX_GAIN_FACTOR * j.stiffness, inf, f"{j.force}/{j.unit}"))
+            out.append(Channel(f"{j.name}.stiffness", 0.0, MAX_GAIN_FACTOR * j.stiffness, f"{j.force}/{j.unit}", clipped=False))
         for j in self.joints:
-            out.append(Channel(f"{j.name}.damping", 0.0, MAX_GAIN_FACTOR * j.damping, inf, f"{j.force}*s/{j.unit}"))
+            out.append(Channel(f"{j.name}.damping", 0.0, MAX_GAIN_FACTOR * j.damping, f"{j.force}*s/{j.unit}", clipped=False))
         for j in self.joints:
-            out.append(Channel(f"{j.name}.torque", -j.max_torque, j.max_torque, inf, j.force))
+            out.append(Channel(f"{j.name}.torque", -inf, inf, j.force, clipped=True))
         return out
 
     def default_command(self, angles: np.ndarray) -> np.ndarray:
@@ -313,9 +320,29 @@ class Body:
         """Measured joint angles in degrees (mm if it slides), in joint order."""
         return data.qpos[[j.qpos_adr for j in self.joints]] * [j.scale for j in self.joints]
 
+    @cached_property
+    def _motors(self) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Each motor's actuator, joint speed address, rated torque and top speed (MuJoCo units)."""
+        return (
+            np.array([j.actuator for j in self.joints]),
+            np.array([j.dof_adr for j in self.joints]),
+            np.array([j.max_torque for j in self.joints]),
+            np.array([j.max_velocity / j.scale for j in self.joints]),
+        )
+
     def command(self, data: mujoco.MjData, values: np.ndarray) -> None:
         """Drive every motor: target angles (deg), stiffness (Nm/deg), damping
-        (Nm*s/deg) and extra torque (Nm), one block of joints each, in channel order."""
+        (Nm*s/deg) and extra torque (Nm), one block of joints each, in channel order.
+
+        A motor gives its rated torque at rest, and less the faster it turns, down to
+        none at its top speed from the URDF, as a real electric motor does (and a
+        muscle). That only holds for torque that speeds the joint up: braking it always
+        has the full rating."""
+        actuators, dofs, rated, top = self._motors
+        speed = data.qvel[dofs]
+        left = rated * np.clip(1.0 - np.abs(speed) / top, 0.0, 1.0)
+        self.model.actuator_forcerange[actuators, 0] = np.where(speed < 0, -left, -rated)
+        self.model.actuator_forcerange[actuators, 1] = np.where(speed > 0, left, rated)
         n = len(self.joints)
         angle, stiffness, damping, torque = values[:n], values[n : 2 * n], values[2 * n : 3 * n], values[3 * n :]
         actuators = [j.actuator for j in self.joints]
@@ -533,6 +560,7 @@ def load_body(
                 upper=float(upper),
                 max_velocity=float(limits[name][1] * 1000 if slides else np.degrees(limits[name][1])),
                 qpos_adr=int(model.jnt_qposadr[joint_id]),
+                dof_adr=int(model.jnt_dofadr[joint_id]),
                 actuator=actuator,
                 max_torque=float(model.actuator_forcerange[actuator, 1]),
                 stiffness=float(model.actuator_gainprm[actuator, 0] * per_unit),

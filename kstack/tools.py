@@ -78,7 +78,7 @@ Each row is: @ <seconds> <joint> <degrees> [<joint> <degrees> ...]     ('#' star
 - Edit the file; do not write it again from scratch. Change the rows still to come and keep the ones that are right. Before you add a row, check each joint's previous row, since that is where its move starts.
 - Rows whose time has passed have no effect: you may leave them or delete them. If a row passes while you are still writing, the motion goes on from where it is commanded now to the next row still to come.
 - Plan as far ahead as the task needs; there is no limit.
-- Every save is checked against the joint limits, speed limits and motor ranges. If a row fails, the file is not put into effect, the previous plan keeps playing, and your next look names the row and the reason.
+- Every save is checked against the stiffness and damping ranges in MOTORS. If a row fails, the file is not put into effect, the previous plan keeps playing, and your next look names the row and the reason.
 
 FEEDBACK
 look(since=<t>) returns everything that happened after sim time t; look() with no time returns only the current moment. Feedback is written like the motion file, with two lines for each 0.1 s:

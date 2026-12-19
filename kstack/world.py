@@ -93,6 +93,7 @@ class World:
         self.notes: deque[Note] = deque(maxlen=round(KEEP_SECONDS / LOG_PERIOD))
         self._renderer = None
         self._channel_names = [c.name for c in body.channels]
+        self._limits = motion.bounds(body.channels)
 
         mujoco.mj_resetData(self.model, self.data)
         mujoco.mj_forward(self.model, self.data)
@@ -137,7 +138,7 @@ class World:
     def step(self) -> None:
         """One physics timestep along the plan."""
         if self._paths is not None:
-            self.commanded = motion.sample(self._paths, (self.steps + 1) * self.model.opt.timestep)
+            self.commanded = motion.sample(self._paths, (self.steps + 1) * self.model.opt.timestep, self._limits)
         self.body.command(self.data, self.commanded)
         mujoco.mj_step(self.model, self.data)
         self.steps += 1

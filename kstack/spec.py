@@ -138,13 +138,15 @@ def body_spec(body: Body) -> str:
     lines += [
         "",
         "MOTORS",
-        "Each joint has a motor. At every instant it applies, clipped to +/- max_torque:",
+        "Each joint has a motor. At every instant it applies:",
         "  motor torque = stiffness * (target angle - angle) - damping * angular speed + torque",
+        "clipped to what the motor can give at its speed, like a real electric motor: max_torque at rest,",
+        "falling in a straight line to none at max_speed. Torque that slows the joint down always has max_torque.",
         "You command all four inputs over time in the motion file: the joint's own name sets its",
         "target angle (deg), and <joint>.stiffness (Nm/deg), <joint>.damping (Nm*s/deg) and",
         "<joint>.torque (Nm) set the rest. Stiffness and damping can go from 0 up to "
-        f"{body_module.MAX_GAIN_FACTOR:g} times their defaults;",
-        "torque from -max_torque to +max_torque. Until you set them, stiffness and damping are at their",
+        f"{body_module.MAX_GAIN_FACTOR:g} times their defaults.",
+        "A target angle past a joint's limit is taken, and the motor aims at the limit instead. Until you set them, stiffness and damping are at their",
         "defaults and torque is 0. With stiffness and damping at 0, the motor applies exactly the torque you give.",
     ]
     if slides:

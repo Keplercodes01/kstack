@@ -52,13 +52,14 @@ class Plan(unittest.TestCase):
         others = np.delete(motion.sample(paths, 1.0) - REST, ELBOW)
         self.assertTrue(np.all(others == 0))
 
-    def test_motor_channels_interpolate_and_are_checked(self):
+    def test_motor_channels_interpolate_and_only_the_gains_are_checked(self):
         torque = NAMES.index("right_elbow.torque")
         self.assertAlmostEqual(motion.sample(plan("@ 1.0 right_elbow.torque 10"), 0.5)[torque], 5.0)
-        for text, unit in (("@ 1.0 right_elbow.torque 999", "Nm"), ("@ 1.0 right_elbow.stiffness -1", "Nm/deg")):
+        self.assertAlmostEqual(motion.sample(plan("@ 1.0 right_elbow.torque 999"), 1.0)[torque], 999)  # the motor clips it
+        for text in ("@ 1.0 right_elbow.stiffness -1", "@ 1.0 right_elbow.damping 1e9"):
             with self.assertRaises(motion.MotionError) as caught:
                 plan(text)
-            self.assertIn(f"{unit} is outside its limits", str(caught.exception))
+            self.assertIn("is outside its limits", str(caught.exception))
 
     def test_rows_that_have_passed_are_ignored(self):
         """A row can pass while the agent is still writing; the motion goes on from
@@ -76,19 +77,25 @@ class Plan(unittest.TestCase):
         resumed = plan(text, now=1.0, current=motion.sample(whole, 1.0))
         self.assertAlmostEqual(motion.sample(resumed, 1.5)[ELBOW], motion.sample(whole, 1.5)[ELBOW])
 
-    def test_joint_limit_refused(self):
-        with self.assertRaises(motion.MotionError) as caught:
-            plan("@ 1.0 right_elbow 200")
-        self.assertIn("outside its limits", str(caught.exception))
-        self.assertIn("line 1", str(caught.exception))
+    def test_a_target_past_the_joint_limit_stops_at_the_limit(self):
+        """Taken, not refused; the motor aims at the limit instead, as a real controller does."""
+        upper = CHANNELS[ELBOW].upper
+        paths = plan("@ 1.0 right_elbow 200")
+        limits = motion.bounds(CHANNELS)
+        self.assertAlmostEqual(motion.sample(paths, 1.0, limits)[ELBOW], upper)
+        self.assertAlmostEqual(motion.sample(paths, 0.5, limits)[ELBOW], min(100, upper))  # on time until the limit
 
-    def test_speed_limit_refused_counting_from_now(self):
+    def test_a_refusal_names_the_line(self):
         with self.assertRaises(motion.MotionError) as caught:
-            plan("@ 1.0 right_elbow 0\n@ 1.01 right_elbow 100")
-        self.assertIn("deg/s", str(caught.exception))
+            plan("@ 1.0 right_elbow 30\n@ 2.0 right_elbow.stiffness -1")
         self.assertIn("line 2", str(caught.exception))
-        with self.assertRaises(motion.MotionError):
-            plan("@ 1.01 right_elbow 100", now=1.0)  # the first move starts now
+
+    def test_a_fast_move_is_taken(self):
+        """No speed limit: the motors make a fast move as fast as their torque allows."""
+        paths = plan("@ 1.0 right_elbow 0\n@ 1.01 right_elbow 100")
+        self.assertAlmostEqual(motion.sample(paths, 1.01)[ELBOW], 100)
+        paths = plan("@ 1.01 right_elbow 100", now=1.0)  # a save that lands just before its row
+        self.assertAlmostEqual(motion.sample(paths, 1.01)[ELBOW], 100)
 
 
 if __name__ == "__main__":
