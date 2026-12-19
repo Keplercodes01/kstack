@@ -6,7 +6,10 @@ import unittest
 from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
 
-from console.__main__ import MODELS, Feed, from_our_page, handler
+import tomllib
+from pathlib import Path
+
+from console.__main__ import MODELS, PAGE, Feed, from_our_page, handler, version
 from kbench.agents import ClaudeCode, Report, agent_for
 
 
@@ -106,6 +109,13 @@ class OtherWebsitesTest(unittest.TestCase):
         self.assertTrue(console.commands.empty())
         self.assertEqual(ask("POST", "/stop", Origin=f"http://{here}"), 202)
         self.assertEqual(console.commands.get_nowait(), ("stop",))
+
+
+class VersionTest(unittest.TestCase):
+    def test_the_page_shows_the_version_running(self):
+        project = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text())["project"]
+        self.assertEqual(version(), project["version"])
+        self.assertIn('id="version"', PAGE.read_text())
 
 
 class ModelsTest(unittest.TestCase):

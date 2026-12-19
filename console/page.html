@@ -56,6 +56,7 @@ button { border: 0; background: none; }
 
 /* header */
 header { display: flex; align-items: center; gap: 18px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: rgb(2 6 11 / 0.85); flex-wrap: wrap; }
+#version { font: 400 12px var(--mono); color: var(--dim); text-shadow: none; letter-spacing: 0.06em; }
 .brand { font: 700 18px var(--mono); color: var(--gold); text-shadow: 0 0 6px rgb(255 182 39 / 0.6), 0 0 18px rgb(255 182 39 / 0.3); }
 header .ctl { font-size: 12px; }
 #new {
@@ -217,7 +218,7 @@ optgroup, option { background: #061220; color: var(--ink); }
 </head>
 <body>
 <header>
-  <div class="brand">kstack</div>
+  <div class="brand">kstack <span id="version" title="The version of kstack running"></span></div>
   <label class="ctl">WORLD <select id="worldPick" aria-label="World"></select></label>
   <label class="ctl">ROBOT <select id="robot" aria-label="Robot"></select></label>
   <label class="ctl">BODY <select id="body" aria-label="Body"></select></label>
@@ -502,6 +503,7 @@ function showChoice() {  // the dropdowns as the world is; the hands are the rob
 }
 
 function setup(e) {
+  document.getElementById("version").textContent = e.version ? `v${e.version}` : "";
   for (const [id, name] of Object.entries(e.worlds)) picks.world.append(new Option(name, id));
   for (const [id, robot] of Object.entries(e.robots)) picks.robot.append(new Option(robot.label, id));
   for (const [id, name] of Object.entries(e.bodies)) picks.body.append(new Option(name, id));
