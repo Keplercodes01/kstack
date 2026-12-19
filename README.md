@@ -63,7 +63,7 @@ kstack starts right away and looks for a newer release once the page is open; if
   ```
 
   Thinking can take 5–30 s, so the agent times its rows from the clock it reads after thinking, not from the look before it. That leaves only the writing time, which grows with how much text it writes, not how many seconds of motion it covers. Rows are joined by straight lines, so a 10-second reach can be two rows. A save that lands a little late just skips the rows that passed and heads for the next one. One that lands early only makes the first move slower. Rows it doesn't change keep their times, so an edit never interrupts the motion still playing.
-- **Feedback is raw.** Every 0.1 s the world records what each motor was aiming for (`plan`) and where each joint really was (`real`), plus touch on patches of skin covering the whole body (39 on the H2 Plus), each as a pressing and a shear force (fingertips and finger bases, palms, heels, toes, head, chest, back, pelvis, upper arms, forearms, thighs, shins), which way gravity pulls in the pelvis, torso, head, palms and feet, and, for the full body, the pelvis tilt and height. Both cameras take a frame every 0.5 s:
+- **Feedback is raw.** Every 0.1 s the world records what each motor was aiming for (`plan`) and where each joint really was (`real`), plus touch on patches of skin covering the whole body (39 on the H2 Plus), each as a pressing and a shear force (fingertips and finger bases, palms, heels, toes, head, chest, back, pelvis, upper arms, forearms, thighs, shins), which way gravity pulls in the pelvis, torso, head, palms and feet, and, for the full body, the pelvis tilt and height. Both cameras take a frame every 0.25 s:
 
   ```
   @ 12.1 plan right_elbow 30.0
@@ -153,7 +153,7 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 
 `--scene` also takes any plain MuJoCo XML file in world coordinates. Every free body in it becomes a tracked object, never shown to the agent. Without a scene, `serve` and `play` give an empty floor.
 
-**Rollouts** are off unless you pass `--rollouts DIR`. Then each run is recorded as it happens: commands, every plan and real reading, every saved version of the motion file, the camera frames, and the true object poses. That is about 6 MB per 100 s, mostly frames.
+**Rollouts** are off unless you pass `--rollouts DIR`. Then each run is recorded as it happens: commands, every plan and real reading, every saved version of the motion file, the camera frames, and the true object poses. That is about 11 MB per 100 s, mostly frames.
 
 ## Code
 

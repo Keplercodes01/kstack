@@ -6,7 +6,7 @@ check and, if the file passes, makes it the plan from that moment on. If it
 fails, the old plan keeps playing. Either way a note says so.
 
 Every 0.1 s it records what the body sensed next to what the motors were aiming
-for, and every 0.5 s a frame from each camera, the head and the outside one. The last ten minutes stay in memory
+for, and every 0.25 s a frame from each camera, the head and the outside one. The last ten minutes stay in memory
 for `look`; everything goes to the rollout as it happens.
 
 The sim runs on one thread (the main one, which owns the viewer and the
@@ -28,7 +28,7 @@ from . import motion
 from .body import BASE_NAMES, CAMERA_HEIGHT, CAMERA_NAME, CAMERA_WIDTH, CAMERAS, GRAVITY_NAMES, Body
 
 LOG_PERIOD = 0.1  # seconds between recorded moments, and between looks at the motion file
-FRAME_PERIOD = 0.5  # seconds between head-camera frames
+FRAME_PERIOD = 0.25  # seconds between frames from each camera
 KEEP_SECONDS = 600  # how much of the past stays in memory for `look`
 MAX_CATCH_UP_SECONDS = 0.1  # if the sim falls further behind the wall clock, it lets go
 JPEG_QUALITY = 75
