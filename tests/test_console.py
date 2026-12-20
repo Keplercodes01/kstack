@@ -102,13 +102,36 @@ class OtherWebsitesTest(unittest.TestCase):
             connection.request(method, path, headers=headers)
             return connection.getresponse().status
 
-        for path in ("/prompt", "/stop", "/zoom", "/new", "/update", "/later"):
+        for path in ("/prompt", "/stop", "/zoom", "/voice", "/new", "/update", "/later"):
             self.assertEqual(ask("POST", path, Origin="https://evil.example"), 403)
             self.assertEqual(ask("POST", path, Host="evil.example"), 403)
         self.assertEqual(ask("GET", "/events", Host="evil.example"), 403)
         self.assertTrue(console.commands.empty())
         self.assertEqual(ask("POST", "/stop", Origin=f"http://{here}"), 202)
         self.assertEqual(console.commands.get_nowait(), ("stop",))
+
+
+    def test_the_voice_is_one_on_this_computer_or_none(self):
+        console = SimpleNamespace(commands=queue.Queue())
+        about = {"voices": ["Daniel", "Moira"], "voice": "Daniel"}
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler(console, about))
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        here = f"127.0.0.1:{server.server_address[1]}"
+
+        def choose(body: str) -> int:
+            connection = http.client.HTTPConnection(here, timeout=5)
+            self.addCleanup(connection.close)
+            connection.request("POST", "/voice", body=body, headers={"Origin": f"http://{here}"})
+            return connection.getresponse().status
+
+        self.assertEqual(choose('{"voice": "Nobody"}'), 400)
+        self.assertEqual(about["voice"], "Daniel")
+        self.assertEqual(choose('{"voice": "Moira"}'), 202)
+        self.assertEqual((about["voice"], console.commands.get_nowait()), ("Moira", ("voice", "Moira")))
+        self.assertEqual(choose('{"voice": null}'), 202)
+        self.assertEqual((about["voice"], console.commands.get_nowait()), (None, ("voice", None)))
 
 
 class VersionTest(unittest.TestCase):

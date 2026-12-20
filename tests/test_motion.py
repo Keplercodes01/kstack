@@ -34,11 +34,31 @@ class Parse(unittest.TestCase):
             "1 right_elbow 10": "must start with '@",
             "@ 1 right_elbow ten": "not a number",
             "@ 1 right_elbow 10 right_elbow 20": "appears twice",
+            '@ 1 say "hi" say "again"': "'say' appears twice",
+            '@ 1 say "  "': "say has no words",
+            "@ 1 say hello": "in double quotes",
+            '@ 1 right_elbow 10 say "hello': "not closed",
+            '@ 1 right_elbow "10"': "in double quotes",
+            '@ 1 say "hi" right_elbow': "line 1",
+            'say "hi"': "must start with '@",
         }
         for text, expected in cases.items():
             with self.assertRaises(motion.MotionError) as caught:
                 motion.parse(text, NAMES)
             self.assertIn(expected, str(caught.exception))
+
+    def test_a_row_can_speak(self):
+        rows = motion.parse(
+            '@ 1 right_elbow 30 say "this one? # not a comment"  # a comment\n'
+            '@ 2 say "got it"\n'
+            '@ 3 say "and" right_elbow 0\n'
+            "@ 4 right_elbow 10\n",
+            NAMES,
+        )
+        self.assertEqual([row.speech for row in rows], ["this one? # not a comment", "got it", "and", None])
+        self.assertEqual([row.targets for row in rows], [
+            (("right_elbow", 30.0),), (), (("right_elbow", 0.0),), (("right_elbow", 10.0),)
+        ])
 
 
 class Plan(unittest.TestCase):

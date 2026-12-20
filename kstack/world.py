@@ -3,7 +3,8 @@
 The sim follows the wall clock at 1x, whatever the agent is doing. Every 0.1 s
 it checks the motion file; once a saved change has settled, it runs the safety
 check and, if the file passes, makes it the plan from that moment on. If it
-fails, the old plan keeps playing. Either way a note says so.
+fails, the old plan keeps playing. Either way a note says so. Words in the
+file are said aloud when their row's time comes, and a note says so too.
 
 Every 0.1 s it records what the body sensed next to what the motors were aiming
 for, and every 0.25 s a frame from each camera, the head and the outside one. The last ten minutes stay in memory
@@ -55,7 +56,7 @@ class Frame:
 
 @dataclass(frozen=True)
 class Note:
-    """What became of a saved motion file."""
+    """What became of a saved motion file, or words the robot said."""
 
     time: float
     text: str
@@ -74,7 +75,7 @@ class View:
 
 
 class World:
-    def __init__(self, body: Body, motion_file: Path, objects: tuple[str, ...] = (), rollout=None):
+    def __init__(self, body: Body, motion_file: Path, objects: tuple[str, ...] = (), rollout=None, voice=None):
         self.body = body
         self.model = body.model
         self.data = mujoco.MjData(self.model)
@@ -82,6 +83,7 @@ class World:
         self.objects = objects  # free scene bodies whose true pose goes to the rollout only
         self._object_ids = [self.model.body(name).id for name in objects]
         self.rollout = rollout
+        self.voice = voice  # says the file's words aloud; without one they are only noted
         self.viewer = None  # set to a passive viewer to watch and pull objects
         self.lock = threading.Lock()  # guards what `view` reads
 
@@ -103,6 +105,7 @@ class World:
         body.command(self.data, self.commanded)
         self._paths: motion.Paths | None = None
         self._plan_end: float | None = None
+        self._speech: list[tuple[float, str]] = []  # words still to say, from the file in effect, in time order
         self._stamp = None  # (mtime, size) of the motion file at the last check
         self._settled = True
         self._text = ""  # the last file text that was checked
@@ -142,6 +145,8 @@ class World:
         self.body.command(self.data, self.commanded)
         mujoco.mj_step(self.model, self.data)
         self.steps += 1
+        while self._speech and self._speech[0][0] <= self.time + 1e-9:
+            self._say(self._speech.pop(0)[1])
         if self.steps % self._steps_per_log == 0:
             self._check_file()
             self._record_moment()
@@ -197,6 +202,7 @@ class World:
             note = f"motion file refused, the previous plan keeps playing: {error}"
         else:
             self._paths = paths
+            self._speech = [(row.time, row.speech) for row in rows if row.speech and row.time > now]
             ahead = [row.time for row in rows if row.time > now]
             self._plan_end = ahead[-1] if ahead else None
             note = (
@@ -208,6 +214,15 @@ class World:
             self.notes.append(Note(now, note))
         if self.rollout:
             self.rollout.motion(now, text, note)
+
+    def _say(self, words: str) -> None:
+        if self.voice:
+            self.voice(words)
+        note = Note(self.time, f'said "{words}"')
+        with self.lock:
+            self.notes.append(note)
+        if self.rollout:
+            self.rollout.note(note.time, note.text)
 
     def _record_moment(self) -> None:
         n = len(self.body.joints)

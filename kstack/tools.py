@@ -73,6 +73,7 @@ Each row is: @ <seconds> <joint> <degrees> [<joint> <degrees> ...]     ('#' star
 - Times are absolute sim time in seconds, in increasing order. The current sim time is at the top of every look reply.
 - Angles are absolute targets in degrees. List only the joints that change; every other joint holds its last target.
 - Each joint's motor also takes <joint>.stiffness (Nm/deg), <joint>.damping (Nm*s/deg) and <joint>.torque (Nm), for example: @ 12.0 right_elbow.stiffness 0.5 right_elbow.torque 3. They follow the same rules as angles: absolute values, held until changed, changing in a straight line between rows. MOTORS in body() says what they do and their ranges.
+- You can speak aloud: say "<words>" in a row speaks them when that row's time comes, for example: @ 12.0 right_shoulder_pitch -60 say "this one?". A row may also hold only words: @ 13.5 say "got it". One say per row; starting a new one cuts off what you are still saying. The words may hold anything but a double quote; '#' inside them is not a comment.
 {slides}- A joint moves at constant speed toward its next row's target and arrives exactly at that row's time. The move starts at the joint's previous row, or now if that row has passed, however long ago it was. To hold still and then move, repeat the old value at the time the move should start.
 - Edit the file; do not write it again from scratch. Change the rows still to come and keep the ones that are right. Before you add a row, check each joint's previous row, since that is where its move starts.
 - Rows whose time has passed have no effect: you may leave them or delete them. If a row passes while you are still writing, the motion goes on from where it is commanded now to the next row still to come.
@@ -84,7 +85,7 @@ look(since=<t>) returns everything that happened after sim time t; look() with n
     @ 12.1 plan right_elbow 30.0
     @ 12.1 real right_elbow 29.6 touch_right_index_tip 1.2 shear_right_index_tip 0.4
 plan is the angle the joint's motor was aiming for at that moment, read off your file between its rows. real is where the joint really was. A joint is listed on both lines whenever either value changed since the moment before, so the two always line up; anything not listed is as it was the last time it was listed. The first moment of every reply lists everything. A moment where nothing changed has no lines. {senses}
-Lines starting with '#' say what became of a saved motion file: in effect, or refused and why.
+Lines starting with '#' say what became of a saved motion file (in effect, or refused and why) and what you said aloud, when you began saying it.
 Nothing is compared or interpreted for you.
 Both cameras take a picture every {frame_s:g} s: "head" is what your eyes see, "outside" the third-person view. A reply carries up to {frames} pictures from the camera you chose, spread evenly over its span and ending with the latest; both are kept, so you can switch and still see the past from either.
 {fingers}look reaches back {keep_min:g} minutes. The most recent {window} moments ({window_s:g} s) with every joint, and the pictures from the same span, are also written to disk at each look:

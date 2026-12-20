@@ -6,7 +6,7 @@ commands; meta.json lists each with the sim time at which the agent began on it.
     rollouts/2026-11-18_15-04-05_primary/
         meta.json    commands, scene, fixed reference points
         state.log    every 0.1 s: plan and real angles of every joint, pelvis and touch
-        motion.log   every version of the motion file the agent saved, and what became of it
+        motion.log   every version of the motion file the agent saved, what became of it, and what it said
         objects.log  true object poses every 0.1 s, never shown to the agent
         frames/      every frame from both cameras, one each every 0.25 s
 
@@ -66,6 +66,9 @@ class Rollout:
 
     def motion(self, sim_time: float, text: str, note: str) -> None:
         self._motion.write(f"### {sim_time:.1f} s: {note}\n{text.rstrip()}\n\n")
+
+    def note(self, sim_time: float, note: str) -> None:
+        self._motion.write(f"### {sim_time:.1f} s: {note}\n\n")
 
     def flush(self) -> None:
         for log in (self._state, self._motion, self._objects):

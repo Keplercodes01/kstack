@@ -52,10 +52,10 @@ kstack starts right away and looks for a newer release once the page is open; if
 
   ```
   @ 12.0 right_shoulder_pitch -30 right_elbow 45
-  @ 12.8 right_shoulder_pitch -90 right_elbow.stiffness 0 right_elbow.torque 5
+  @ 12.8 right_shoulder_pitch -90 right_elbow.stiffness 0 right_elbow.torque 5 say "this one?"
   ```
 
-  Absolute times in seconds, only the channels that change, straight lines between rows. A joint's name sets its target angle in degrees; `.stiffness`, `.damping` and `.torque` drive its motor. Rows whose time has passed are skipped. Nothing is refused that a body would handle itself: a fast move is made as fast as the motors allow, the motor's aim stops at a joint's limit, as a real robot's controller does, and a motor's output is clipped to its rated torque. Only stiffness and damping are checked, against the range known to be stable; a file outside it is not taken, and the previous plan keeps playing.
+  Absolute times in seconds, only the channels that change, straight lines between rows. A joint's name sets its target angle in degrees; `.stiffness`, `.damping` and `.torque` drive its motor. `say "<words>"` speaks them aloud when the row's time comes, in macOS's Daniel voice (the console's VOICE dropdown picks another English voice, or Off), and the agent's feedback notes what it said. Rows whose time has passed are skipped. Nothing is refused that a body would handle itself: a fast move is made as fast as the motors allow, the motor's aim stops at a joint's limit, as a real robot's controller does, and a motor's output is clipped to its rated torque. Only stiffness and damping are checked, against the range known to be stable; a file outside it is not taken, and the previous plan keeps playing.
 - **Time and the agent's turn.** The agent looks, thinks, reads the clock, then writes, and only then does its save land:
 
   ```
@@ -168,6 +168,7 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 | `kstack/spec.py` | The body description text |
 | `kstack/scenes.py` | The worlds that come with kstack; loads one, or any other, from its XML file |
 | `kstack/rollout.py` | Writes a rollout as the world runs |
+| `kstack/voice.py` | The robot's voice: macOS's `say` |
 | `kstack/__main__.py` | `serve` and `play` |
 | `kbench/` | The benchmark: tasks and their checks, the agents it runs, one trial |
 

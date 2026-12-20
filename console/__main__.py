@@ -40,6 +40,7 @@ from kstack.robots import ROBOTS, pick
 from kstack.scenes import WORLDS, load_scene, scene_file
 from kstack.server import build_server, start_in_background
 from kstack.tools import MOTION_FILE, Refused, Tools
+from kstack.voice import DEFAULT_VOICE, voice, voices
 from kstack.world import World
 
 from .app import APP, make_app
@@ -342,6 +343,7 @@ class Console:
         start_in_background(build_server(self.current), HOST, self.port)
         _wait_for(self.port)
         self.world: World | None = None
+        self.voice = voice()  # the robot's, one for every world
         self.agent: Agent | TurnAgent | None = None
         self.session: str | None = None  # the conversation, kept across agents until a new world
         self.talking = None  # the agent kind whose conversation that is
@@ -358,7 +360,9 @@ class Console:
         robot, hands, form = (self.choice[key] for key in ("robot", "hands", "body"))
         scene = load_scene(scene_file(self.choice["world"]))
         body = load_body(scene.build, full=form == "full", robot=robot, hands=hands)
-        self.world = world = World(body, self.folder / MOTION_FILE, scene.bodies)
+        if self.voice:
+            self.voice.stop()  # the old world's words end with it
+        self.world = world = World(body, self.folder / MOTION_FILE, scene.bodies, voice=self.voice)
         self.current.tools = Tools(world, self.folder)
         self.feed.start(lambda: round(world.time, 1))
         self.video.open(world)
@@ -378,6 +382,8 @@ class Console:
     def close(self) -> None:
         self._end_agent()
         self._forget()
+        if self.voice:
+            self.voice.stop()
         self.video.close()
 
     def _obey(self) -> None:
@@ -405,6 +411,8 @@ class Console:
                 self.agent.interrupt()
             elif command == "zoom":
                 self.video.zoom(args[0])
+            elif command == "voice" and self.voice:
+                self.voice.name = args[0]
             elif command == "new":
                 self.choice = args[0]
                 self.new_world()
@@ -507,6 +515,12 @@ def handler(console: Console, about: dict):
                 if by not in (1, -1):
                     return self._send(400, "text/plain", b"zoom by 1 or -1")
                 console.commands.put(("zoom", by))
+            elif path == "/voice":
+                name = self._asked().get("voice")
+                if name is not None and name not in about["voices"]:
+                    return self._send(400, "text/plain", b"no such voice on this computer")
+                about["voice"] = name
+                console.commands.put(("voice", name))
             elif path == "/new":
                 choice = choose(about["choice"], self._asked(), about["worlds"])
                 if choice is None:
@@ -645,6 +659,10 @@ def main() -> int:
         "effort": args.effort, "models": models, "efforts": EFFORTS, "robots": OFFERED, "bodies": FORMS,
         "updated": updated, "version": version(),
     }  # fmt: skip
+    about["voices"] = voices()  # the robot's, chosen on the page; None is silent
+    about["voice"] = DEFAULT_VOICE if DEFAULT_VOICE in about["voices"] else next(iter(about["voices"]), None)
+    if console.voice:
+        console.voice.name = about["voice"]
     server = ThreadingHTTPServer((args.host, args.port), handler(console, about))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="page", daemon=True).start()
