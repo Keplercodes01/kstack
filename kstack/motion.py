@@ -8,10 +8,14 @@ that change: a joint's name sets its target angle in degrees, and
 changes in a straight line from where it is commanded now, or from its previous
 future row, and arrives at the new row's time. Channels not mentioned hold.
 
+A row may also speak: `say "<words>"` anywhere in it, or alone. The words are
+said aloud when the row's time comes; inside the quotes '#' is not a comment.
+
 Rows at or before the current time are ignored: they have passed. The world
 does not wait for the agent, so a row can pass while it is still being written.
 """
 
+import re
 from dataclasses import dataclass
 
 import numpy as np
@@ -30,20 +34,47 @@ class Row:
     line: int  # line number in the file, for error messages
     time: float
     targets: tuple[tuple[str, float], ...]
+    speech: str | None = None  # words to say aloud at this row's time
+
+
+SAY = re.compile(r'(?<!\S)say\s+"([^"]*)"')
+
+
+def _strip_comment(line: str) -> tuple[str, bool]:
+    """The line up to its first '#' outside double quotes, and whether a quote was left open."""
+    quoted = False
+    for i, char in enumerate(line):
+        if char == '"':
+            quoted = not quoted
+        elif char == "#" and not quoted:
+            return line[:i], False
+    return line, quoted
 
 
 def parse(text: str, channel_names: list[str]) -> list[Row]:
     known = set(channel_names)
     rows: list[Row] = []
     for number, raw in enumerate(text.splitlines(), start=1):
-        content = raw.split("#", 1)[0].strip()
+        content, open_quote = _strip_comment(raw)
+        content = content.strip()
         if not content:
             continue
         where = f"line {number}"
-        tokens = content.split()
-        if tokens[0] != "@":
-            raise MotionError(f"{where}: a row must start with '@ <seconds>', got '{tokens[0]}'")
-        if len(tokens) < 4 or len(tokens) % 2 != 0:
+        if open_quote:
+            raise MotionError(f"{where}: a double quote is not closed")
+        said = SAY.findall(content)
+        if len(said) > 1:
+            raise MotionError(f"{where}: 'say' appears twice in one row")
+        speech = said[0].strip() if said else None
+        if speech == "":
+            raise MotionError(f'{where}: say has no words; write say "<words>"')
+        tokens = SAY.sub(" ", content).split()
+        if "say" in tokens or any('"' in token for token in tokens):
+            raise MotionError(f'{where}: the words to say go in double quotes right after it: say "<words>"')
+        if not tokens or tokens[0] != "@":
+            got = tokens[0] if tokens else content
+            raise MotionError(f"{where}: a row must start with '@ <seconds>', got '{got}'")
+        if len(tokens) < (2 if speech else 4) or len(tokens) % 2 != 0:
             raise MotionError(f"{where}: expected '@ <seconds> <channel> <value> ...'")
         try:
             time = float(tokens[1])
@@ -71,7 +102,7 @@ def parse(text: str, channel_names: list[str]) -> list[Row]:
             if not np.isfinite(number_value):
                 raise MotionError(f"{where}: value for {name} must be finite, got {value}")
             targets.append((name, number_value))
-        rows.append(Row(line=number, time=time, targets=tuple(targets)))
+        rows.append(Row(line=number, time=time, targets=tuple(targets), speech=speech))
     return rows
 
 

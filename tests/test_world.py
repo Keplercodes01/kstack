@@ -191,6 +191,36 @@ class Rollouts(WorldTest):
         self.assertEqual((meta["scene"], meta["body"], meta["joints"]), ("empty", "upper", 63))
 
 
+class Speech(WorldTest):
+    def setUp(self):
+        super().setUp()
+        self.said = []  # what reached the voice, and when
+        self.world.voice = lambda words: self.said.append((self.world.time, words))
+
+    def test_words_are_said_when_their_row_comes_and_noted(self):
+        self.save('@ 1.0 right_elbow 30 say "this one?"\n@ 1.5 say "got it"\n')
+        self.world.advance(2.0)
+        self.assertEqual(self.said, [(1.0, "this one?"), (1.5, "got it")])
+        self.assertEqual(self.notes()[1:], ['said "this one?"', 'said "got it"'])
+        self.rollout.close()
+        self.assertIn('### 1.0 s: said "this one?"', (self.rollout.dir / "motion.log").read_text())
+
+    def test_words_that_passed_are_not_said_and_a_new_file_replaces_the_rest(self):
+        self.world.advance(1.0)
+        self.save('@ 0.5 say "too late"\n@ 2.0 say "old plan"\n@ 3.0 say "kept"\n')
+        self.world.advance(0.5)
+        self.save('@ 3.0 say "new plan"\n')
+        self.world.advance(3.0)
+        self.assertEqual([words for _, words in self.said], ["new plan"])
+
+    def test_a_refused_file_keeps_the_old_words(self):
+        self.save('@ 2.0 say "still said"\n')
+        self.world.advance(1.0)
+        self.save('@ 2.0 say "never" right_elbow.stiffness -1\n')
+        self.world.advance(1.5)
+        self.assertEqual([words for _, words in self.said], ["still said"])
+
+
 class Format(unittest.TestCase):
     names = ["a", "b"]
 

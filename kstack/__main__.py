@@ -23,6 +23,7 @@ from .robots import DEFAULT_ROBOT, ROBOTS, pick
 from .rollout import Rollout
 from .scenes import WORLDS, load_scene, scene_file
 from .tools import DEFAULT_WINDOW, MOTION_FILE, Tools, fresh_workspace
+from .voice import voice
 from .world import World, format_moments
 
 HOST = "127.0.0.1"
@@ -47,7 +48,8 @@ def serve(
     workspace = workspace.resolve()
     fresh_workspace(workspace)
     rollout = Rollout(rollouts, scene, body) if rollouts else None
-    world = World(body, workspace / MOTION_FILE, scene.bodies, rollout)
+    mouth = voice()
+    world = World(body, workspace / MOTION_FILE, scene.bodies, rollout, mouth)
     tools = Tools(world, workspace, rollout, window)
     start_in_background(build_server(tools), HOST, port)
     print(f"workspace  {workspace}")
@@ -61,6 +63,8 @@ def serve(
     except KeyboardInterrupt:
         pass
     finally:
+        if mouth:
+            mouth.stop()
         if rollout:
             rollout.close()
     return 0
@@ -124,7 +128,7 @@ def play(motion_file: Path, scene_file: Path | None, robot: str, hands: str | No
     except motion.MotionError as error:
         print(f"refused: {error}", file=sys.stderr)
         return 1
-    world = World(body, motion_file, scene.bodies)
+    world = World(body, motion_file, scene.bodies, voice=None if headless else voice())
     end = (rows[-1].time if rows else 0.0) + PLAY_SETTLE_SECONDS
     if headless:
         world.advance(end)

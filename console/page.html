@@ -189,7 +189,7 @@ optgroup, option { background: #061220; color: var(--ink); }
 
 /* a newer release, offered over the cards: it hides neither the robot nor the chat */
 #update { position: fixed; bottom: 22px; right: 22px; width: min(380px, calc(100vw - 44px)); padding: 16px 18px; z-index: 50; background-color: rgb(4 12 21 / 0.97); box-shadow: 0 0 40px rgb(41 224 255 / 0.22); animation: arrive 0.25s ease-out; }
-#update[hidden] { display: none; }
+#update[hidden], .ctl[hidden] { display: none; }
 @keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
 #update .versions { color: #fff; font-size: 16px; font-weight: 700; }
 #update p { margin: 6px 0 0; color: var(--dim); font-size: 12.5px; }
@@ -223,6 +223,7 @@ optgroup, option { background: #061220; color: var(--ink); }
   <label class="ctl">ROBOT <select id="robot" aria-label="Robot"></select></label>
   <label class="ctl">BODY <select id="body" aria-label="Body"></select></label>
   <label class="ctl">HANDS <select id="hands" aria-label="Hands"></select></label>
+  <label class="ctl" id="voiceCtl" title="The robot's voice: what it says aloud">VOICE <select id="voice" aria-label="Voice"></select></label>
   <button id="new" title="A fresh world and a fresh agent">⟲ NEW WORLD</button>
 </header>
 <main>
@@ -290,7 +291,7 @@ optgroup, option { background: #061220; color: var(--ink); }
 <script>
 {
 const $ = (id) => document.getElementById(id);
-const log = $("log"), col = $("col"), prompt = $("prompt"), send = $("send"), model = $("model"), effortBar = $("effort"), picks = { world: $("worldPick"), robot: $("robot"), body: $("body"), hands: $("hands") };
+const log = $("log"), col = $("col"), prompt = $("prompt"), send = $("send"), model = $("model"), voice = $("voice"), effortBar = $("effort"), picks = { world: $("worldPick"), robot: $("robot"), body: $("body"), hands: $("hands") };
 const LOGO = `██╗  ██╗███████╗████████╗ █████╗  ██████╗██╗  ██╗
 ██║ ██╔╝██╔════╝╚══██╔══╝██╔══██╗██╔════╝██║ ██╔╝
 █████╔╝ ███████╗   ██║   ███████║██║     █████╔╝
@@ -515,6 +516,14 @@ function setup(e) {
     for (const [id, name] of Object.entries(e.models)) if (id.startsWith(key)) group.append(new Option(name, id));
     if (group.children.length) model.append(group);
   }
+  $("voiceCtl").hidden = !e.voices.length;  // no voices: not a Mac
+  voice.replaceChildren(new Option("Off", ""), ...e.voices.map((name) => new Option(name, name)));
+  voice.value = e.voice ?? "";
+  const said = localStorage.kstackVoice;
+  if (said !== undefined && said !== voice.value && (said === "" || e.voices.includes(said))) {
+    voice.value = said;
+    setVoice();
+  }
   model.value = localStorage.kstackModel in e.models ? localStorage.kstackModel : e.model;
   const saved = efforts.indexOf(localStorage.kstackEffort);
   setEffort(saved >= 0 ? saved : efforts.indexOf(e.effort), false);
@@ -631,6 +640,11 @@ for (const key in picks) picks[key].onchange = () => {
 };
 $("zoom").onclick = () => $("zoom").classList.remove("on");
 model.onchange = () => { localStorage.kstackModel = model.value; };
+voice.onchange = () => { localStorage.kstackVoice = voice.value; setVoice(); };
+function setVoice() {  // takes effect at once: the world goes on
+  about.voice = voice.value || null;
+  fetch("/voice", { method: "POST", body: JSON.stringify({ voice: about.voice }) });
+}
 prompt.addEventListener("input", grow);
 prompt.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
