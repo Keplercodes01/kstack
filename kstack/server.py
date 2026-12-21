@@ -28,7 +28,7 @@ LOOK = (
     "each joint's motor was aiming for and the angle it really reached (degrees), touch, "
     "notes on saved motion files, and up to 6 frames from the camera you choose: "
     "`camera=\"head\"` (your own eyes, the default) or `camera=\"outside\"` (a third-person "
-    "view of your whole body). `zoom` (1 to 4) zooms the outside camera in from its next frame, and it stays until you change it; the head camera has no zoom. Without `since`, only the current moment and the latest frame. Returns at once; the world keeps running. "
+    "view of your whole body). `zoom` (1 to 3) zooms the outside camera in from its next frame, and it stays until you change it; the head camera has no zoom. Without `since`, only the current moment and the latest frame. Returns at once; the world keeps running. "
     "`command` is the user's request you are working on, word for word; pass it on your "
     "first look for each new request. `fingers` adds the finger joints to this reply."
 )

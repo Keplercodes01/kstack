@@ -71,7 +71,7 @@ kstack starts right away and looks for a newer release once the page is open; if
   ```
 
   Nothing is compared, flagged or scored for the agent. It reads the gap between plan and real, and the pictures, and works out what went wrong itself.
-- **Senses.** The agent sees through two cameras: one in the face, at eye height, which turns with the neck (or, on a robot without one, the waist), and an outside third-person camera that follows the robot from the front left and above, so it can see its whole body in the world. It picks one per look and switches as it likes, and can zoom the outside camera in (1× to 4×) until it changes it again. The head camera has no zoom: to see something more closely, it moves its body. It knows its body from a plain-text description: every link, joint axis, limit, mass and motor.
+- **Senses.** The agent sees through two cameras: one in the face, at eye height, which turns with the neck (or, on a robot without one, the waist), and an outside third-person camera that follows the robot from the front left and above, so it can see its whole body in the world. It picks one per look and switches as it likes, and can zoom the outside camera in (1× to 3×) until it changes it again. The head camera has no zoom: to see something more closely, it moves its body. It knows its body from a plain-text description: every link, joint axis, limit, mass and motor.
 
 The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to move the moment it is asked, to read the clock right before it writes and start a few seconds after it, writing neither extremely long sequences nor extremely short ones, rather than padding the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, to stay with a long task instead of signing off, and never to give up: it has no choice but to try.
 
@@ -84,7 +84,7 @@ The agent reaches the robot only through an MCP server over HTTP:
 | `instructions()` | Read first. A short plain-English guide: the rules, how to work, the motion file format and the feedback |
 | `body()` | The body as reference: every link, joint, limit and motor, the hands, touch patches and camera |
 | `clock()` | The current sim time, nothing else. The agent thinks while the world runs, so the "now" of its last look is stale by the time it writes; it reads the clock right before writing and times its rows from that |
-| `look(since=None, command="", fingers=False, camera="head", zoom=None)` | Everything that happened after sim time `since`, or only the current moment without it. Returns at once with plan and real lines, touch, notes on saved files and up to 6 frames from the chosen camera, `head` or `outside`. `zoom` (1 to 4) zooms the outside camera from its next frame until changed |
+| `look(since=None, command="", fingers=False, camera="head", zoom=None)` | Everything that happened after sim time `since`, or only the current moment without it. Returns at once with plan and real lines, touch, notes on saved files and up to 6 frames from the chosen camera, `head` or `outside`. `zoom` (1 to 3) zooms the outside camera from its next frame until changed |
 
 `look` keeps no state between calls, so any number of agents can watch one robot.
 

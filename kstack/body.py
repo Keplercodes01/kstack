@@ -54,7 +54,7 @@ OUTSIDE_PELVIS_HEIGHT = 1.04
 OUTSIDE_FOVY = 60.0
 # The agent may zoom the outside camera in, like a lens, and it stays zoomed until
 # it changes it. The head camera is its eyes, and eyes don't zoom.
-OUTSIDE_ZOOM = (1.0, 4.0)  # smallest and largest
+OUTSIDE_ZOOM = (1.0, 3.0)  # smallest and largest
 CAMERAS = (CAMERA_NAME, OUTSIDE_CAMERA)
 
 
