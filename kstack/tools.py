@@ -2,13 +2,14 @@
 
     instructions()                 how to work: the rules, the file format, the feedback
     body()                         the body: links, joints, limits, motors, touch, camera
-    look(since, command, fingers, camera)  what happened after `since`, now, seen
-                                   through the head camera or the outside one
+    look(since, command, fingers, camera, zoom)  what happened after `since`, now, seen
+                                   through the head camera or the outside one, which zooms
 
 The agent moves the robot by editing `motion.traj` in its workspace with its own
 file tools; saving puts it into effect. The world never waits for the agent.
 `look` keeps no state between calls, so any number of agents can watch the same
-robot. Feedback is raw: nothing here compares, scores or summarises.
+robot; only the outside camera's zoom is kept, by the world, for all of them. Feedback
+is raw: nothing here compares, scores or summarises.
 """
 
 import math
@@ -17,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .body import CAMERA_NAME, CAMERAS
+from .body import CAMERA_NAME, CAMERAS, OUTSIDE_CAMERA, OUTSIDE_ZOOM
 from .rollout import Rollout, frame_name
 from .spec import body_spec
 from .world import FRAME_PERIOD, KEEP_SECONDS, LOG_PERIOD, Frame, Moment, World, format_moments
@@ -46,7 +47,7 @@ THE RULES
 7. Change course at once. When the plan is wrong, replace the rows still to come right away. Never wait for an old plan to play out.
 8. End every plan in a pose that is safe to hold. When the rows run out, every joint holds its last target, so running out of plan should only ever mean a pause.
 9. Nothing checks your work. Compare plan with real, and the pictures with what you expected. When they differ, work out why: a joint may have hit something, reached a limit, or be too weak for the load.
-10. You choose what you see. look(camera="head") is your own eyes, the default; look(camera="outside") is a third-person view of your whole body from the front left and above. Each look shows one camera; switch whenever you like. In your own eyes a hand that covers an object may be in front of it or above it: when unsure where something is, look from outside, or {move} and look again.
+10. You choose what you see. look(camera="head") is your own eyes, the default; look(camera="outside") is a third-person view of your whole body from the front left and above. look(camera="outside", zoom=2) zooms the outside view in, from 1 to 4, and it stays until you change it. Each look shows one camera; switch whenever you like. To see something more closely with your own eyes, move your body accordingly, because your eyes have no zoom. In your own eyes a hand that covers an object may be in front of it or above it: when unsure where something is, look from outside, or {move} and look again.
 11. Never give up. You have no choice but to try: when something goes wrong, recover and try again.
 12. Move from the instant you receive the message. Don't wait around for the perfect time. A human does something while planning instead of freezing; so do you.
 13. Stay around. When someone asks you to do something for a long time, don't just write the end message and wait around. Keep at it like a true persistent agent, not a cut-off agent that just predicts and goes offline.
@@ -87,7 +88,7 @@ look(since=<t>) returns everything that happened after sim time t; look() with n
 plan is the angle the joint's motor was aiming for at that moment, read off your file between its rows. real is where the joint really was. A joint is listed on both lines whenever either value changed since the moment before, so the two always line up; anything not listed is as it was the last time it was listed. The first moment of every reply lists everything. A moment where nothing changed has no lines. {senses}
 Lines starting with '#' say what became of a saved motion file (in effect, or refused and why) and what you said aloud, when you began saying it.
 Nothing is compared or interpreted for you.
-Both cameras take a picture every {frame_s:g} s: "head" is what your eyes see, "outside" the third-person view. A reply carries up to {frames} pictures from the camera you chose, spread evenly over its span and ending with the latest; both are kept, so you can switch and still see the past from either.
+Both cameras take a picture every {frame_s:g} s: "head" is what your eyes see, "outside" the third-person view. A reply carries up to {frames} pictures from the camera you chose, spread evenly over its span and ending with the latest; both are kept, so you can switch and still see the past from either. Each outside picture says the zoom it was taken at; a new zoom shows from the next picture.
 {fingers}look reaches back {keep_min:g} minutes. The most recent {window} moments ({window_s:g} s) with every joint, and the pictures from the same span, are also written to disk at each look:
 State log: {state_log}
 Frames:    {frames_dir}
@@ -203,10 +204,28 @@ class Tools:
         return f"now {self.world.time:.1f} s."
 
     def look(
-        self, since: float | None = None, command: str = "", fingers: bool = False, camera: str = CAMERA_NAME
+        self,
+        since: float | None = None,
+        command: str = "",
+        fingers: bool = False,
+        camera: str = CAMERA_NAME,
+        zoom: float | None = None,
     ) -> Reply:
         if camera not in CAMERAS:
             raise Refused(f"camera must be one of {', '.join(CAMERAS)}, got {camera!r}")
+        if zoom is not None:
+            if camera != OUTSIDE_CAMERA:
+                raise Refused(
+                    "only the outside camera zooms: your eyes have no zoom, so to see something more closely, "
+                    "move your body accordingly"
+                )
+            try:
+                zoom = float(zoom)
+            except (TypeError, ValueError):
+                raise Refused(f"zoom must be a number, got {zoom!r}") from None
+            low, high = OUTSIDE_ZOOM
+            if not low <= zoom <= high:  # a NaN fails this too
+                raise Refused(f"zoom must be from {low:g} to {high:g}, got {zoom:g}")
         if since is not None:
             try:
                 since = float(since)
@@ -215,6 +234,8 @@ class Tools:
             if not math.isfinite(since):
                 raise Refused(f"since must be a finite sim time, got {since}")
         view = self.world.view(since)
+        if zoom is not None:
+            self.world.zoom_outside(zoom)
         if self.rollout:
             self.rollout.note_command(command, view.now)
 
@@ -231,7 +252,8 @@ class Tools:
 
         reply: Reply = [text]
         for frame in _spread([f for f in view.frames if f.camera == camera], MAX_FRAMES):
-            reply += [f"{camera} camera at t={frame.time:.2f} s", Jpeg(frame.jpeg)]
+            zoomed = f", zoom {frame.zoom:g}" if camera == OUTSIDE_CAMERA else ""
+            reply += [f"{camera} camera at t={frame.time:.2f} s{zoomed}", Jpeg(frame.jpeg)]
         self._write_workspace(view.now)
         return reply
 

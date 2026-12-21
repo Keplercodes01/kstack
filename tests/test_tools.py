@@ -129,11 +129,32 @@ class Look(ToolsTest):
         self.world.advance(2.0)
         outside = self.tools.look(since=0.0, camera="outside")
         captions = [p for p in outside if isinstance(p, str) and "camera at" in p]
-        self.assertEqual(captions, [f"outside camera at t={t} s" for t in ("0.25", "0.50", "1.00", "1.25", "1.75", "2.00")])
+        self.assertEqual(captions, [f"outside camera at t={t} s, zoom 1" for t in ("0.25", "0.50", "1.00", "1.25", "1.75", "2.00")])
         head = self.tools.look(since=0.0)
         self.assertNotEqual(outside[2].data, head[2].data)
         with self.assertRaises(Refused):
             self.tools.look(camera="tail")
+
+    def test_the_outside_camera_zooms_until_changed(self):
+        self.world.advance(0.5)
+        wide = self.tools.look(camera="outside", zoom=3)
+        self.assertEqual(wide[1], "outside camera at t=0.50 s, zoom 1")  # a new zoom shows from the next frame
+        self.world.advance(0.5)
+        reply = self.tools.look(since=0.5, camera="outside")
+        captions = [p for p in reply if isinstance(p, str) and "camera at" in p]
+        self.assertEqual(captions, ["outside camera at t=0.75 s, zoom 3", "outside camera at t=1.00 s, zoom 3"])
+        self.assertNotEqual(reply[-1].data, wide[2].data)
+        self.tools.look(camera="outside", zoom=1)
+        self.world.advance(0.25)
+        self.assertEqual(self.tools.look(camera="outside")[1], "outside camera at t=1.25 s, zoom 1")
+        self.rollout.flush()
+        self.assertIn("outside camera zoom 3", (self.rollout.dir / "motion.log").read_text())
+
+    def test_zoom_is_refused_for_the_eyes_and_outside_its_range(self):
+        for camera, zoom in (("head", 2), ("outside", 0.5), ("outside", 5), ("outside", float("nan")), ("outside", "near")):
+            with self.assertRaises(Refused):
+                self.tools.look(camera=camera, zoom=zoom)
+        self.assertEqual(self.world.outside_zoom, 1.0)
 
     def test_a_bad_since_is_refused(self):
         for since in ("soon", float("nan")):

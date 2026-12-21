@@ -52,6 +52,9 @@ OUTSIDE_POS = (1.9, 1.9, 2.1)  # world metres, with the robot at its starting pl
 OUTSIDE_TARGET = (0.25, 0.0, 0.85)  # the point it looks at, also in world metres
 OUTSIDE_PELVIS_HEIGHT = 1.04
 OUTSIDE_FOVY = 60.0
+# The agent may zoom the outside camera in, like a lens, and it stays zoomed until
+# it changes it. The head camera is its eyes, and eyes don't zoom.
+OUTSIDE_ZOOM = (1.0, 4.0)  # smallest and largest
 CAMERAS = (CAMERA_NAME, OUTSIDE_CAMERA)
 
 
@@ -432,6 +435,11 @@ def outside_view(height: float) -> tuple[np.ndarray, np.ndarray]:
     size = height / OUTSIDE_PELVIS_HEIGHT
     down = [0.0, 0.0, OUTSIDE_PELVIS_HEIGHT]
     return (np.array(OUTSIDE_POS) - down) * size, (np.array(OUTSIDE_TARGET) - down) * size
+
+
+def outside_fovy(zoom: float) -> float:
+    """The outside camera's vertical view in degrees at `zoom`: everything looks `zoom` times bigger."""
+    return math.degrees(2 * math.atan(math.tan(math.radians(OUTSIDE_FOVY) / 2) / zoom))
 
 
 def _add_head_camera(spec: mujoco.MjSpec, robot: Robot) -> None:
