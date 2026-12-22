@@ -7,8 +7,8 @@ fails, the old plan keeps playing. Either way a note says so. Words in the
 file are said aloud when their row's time comes, and a note says so too.
 
 Every 0.1 s it records what the body sensed next to what the motors were aiming
-for, and every 0.25 s a frame from each camera, the head and the outside one. The last ten minutes stay in memory
-for `look`; everything goes to the rollout as it happens.
+for, and every 0.25 s a frame from each camera, the head and the outside one, which the
+agent may zoom. The last ten minutes stay in memory for `look`; everything goes to the rollout as it happens.
 
 The sim runs on one thread (the main one, which owns the viewer and the
 renderer). `view` may be called from any other.
@@ -26,7 +26,17 @@ import numpy as np
 from PIL import Image
 
 from . import motion
-from .body import BASE_NAMES, CAMERA_HEIGHT, CAMERA_NAME, CAMERA_WIDTH, CAMERAS, GRAVITY_NAMES, Body
+from .body import (
+    BASE_NAMES,
+    CAMERA_HEIGHT,
+    CAMERA_NAME,
+    CAMERA_WIDTH,
+    CAMERAS,
+    GRAVITY_NAMES,
+    OUTSIDE_CAMERA,
+    Body,
+    outside_fovy,
+)
 
 LOG_PERIOD = 0.1  # seconds between recorded moments, and between looks at the motion file
 FRAME_PERIOD = 0.25  # seconds between frames from each camera
@@ -52,6 +62,7 @@ class Frame:
     time: float
     jpeg: bytes
     camera: str = CAMERA_NAME  # "head", or "outside" for the third-person view
+    zoom: float = 1.0  # the outside camera's zoom when it was taken
 
 
 @dataclass(frozen=True)
@@ -94,6 +105,9 @@ class World:
         self.frames: deque[Frame] = deque(maxlen=round(KEEP_SECONDS / FRAME_PERIOD) * len(CAMERAS))
         self.notes: deque[Note] = deque(maxlen=round(KEEP_SECONDS / LOG_PERIOD))
         self._renderer = None
+        self.outside_zoom = 1.0  # set by the agent's look; applies from the next frame
+        self._outside_id = self.model.camera(OUTSIDE_CAMERA).id
+        self._frame_zoom = 1.0  # the zoom the outside camera's frames are taken at
         self._channel_names = [c.name for c in body.channels]
         self._limits = motion.bounds(body.channels)
 
@@ -171,6 +185,10 @@ class World:
             end = self._plan_end if self._plan_end is not None and self._plan_end > now else None
             return View(now, self.moments[0].time, moments, frames, notes, end)
 
+    def zoom_outside(self, zoom: float) -> None:
+        """Zoom the outside camera from its next frame on, until changed again."""
+        self.outside_zoom = zoom
+
     def _check_file(self) -> None:
         """Take a saved motion file into effect once it has stopped changing."""
         try:
@@ -242,7 +260,13 @@ class World:
                 self.rollout.objects(moment.time, self.object_poses())
 
     def _record_frame(self) -> None:
-        frames = [Frame(self.time, self.render(camera), camera) for camera in CAMERAS]
+        zoom = self.outside_zoom
+        if zoom != self._frame_zoom:
+            self._frame_zoom = zoom
+            self.model.cam_fovy[self._outside_id] = outside_fovy(zoom)
+            if self.rollout:
+                self.rollout.note(self.time, f"outside camera zoom {zoom:g}")
+        frames = [Frame(self.time, self.render(camera), camera, zoom if camera == OUTSIDE_CAMERA else 1.0) for camera in CAMERAS]
         with self.lock:
             self.frames.extend(frames)
         if self.rollout:

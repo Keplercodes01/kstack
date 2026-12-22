@@ -197,13 +197,15 @@ def body_spec(body: Body) -> str:
         ),
         f"The outside camera is a third-person view from the front left and above, about {np.linalg.norm(position - target):.1f} m away, showing your",
         "whole body and what is around it. It follows your pelvis as you move, keeping the same offset from it,",
-        "but never turns or tilts: it always looks the same way in the world.",
+        "but never turns or tilts: it always looks the same way in the world. look(camera=\"outside\", zoom=...)",
+        "zooms it in, and it stays zoomed until you change it.",
         json.dumps(
             {
                 "camera": body_module.OUTSIDE_CAMERA,
                 "pos_from_pelvis_world_axes": _round(position),
                 "looks_at_from_pelvis_world_axes": _round(target),
-                "vertical_fov_deg": body_module.OUTSIDE_FOVY,
+                "vertical_fov_deg_at_zoom_1": body_module.OUTSIDE_FOVY,
+                "zoom": list(body_module.OUTSIDE_ZOOM),
                 "image_px": [body_module.CAMERA_WIDTH, body_module.CAMERA_HEIGHT],
             }
         ),
