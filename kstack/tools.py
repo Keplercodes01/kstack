@@ -41,10 +41,10 @@ THE RULES
 1. Balance is paramount. If you lose balance in the deployment, you might fall over a kid, and we don't want that.
 2. The world never waits. Every look and clock() reply starts with "now <t> s": that is the time. Take it from your latest reply, never from a file; state.log is only as fresh as your last look.
 3. Saving the motion file is acting. Within about 0.2 s the robot heads for the new rows from where it is now: a row at now + 2 s means the joint starts moving at once and arrives 2 s from now.
-4. Start soon. Plan before you call clock(); once it answers, write at once, starting a few seconds after its time, and save. Don't overplan and write extremely long sequences, and don't write extremely short ones either: write what comes next while the last part plays. Be instinctive, fix things as you move, and don't carry baggage. Never pad rows into the future to be safe: a row that has passed by the time your save lands is skipped, and the motion heads for the next one.
+4. Start soon. Start every new motion with a new @ on a line of its own: it begins the moment your save lands, so none of it is lost while you think and write. Don't overplan and write extremely long sequences, and don't write extremely short ones either: write what comes next while the last part plays. Be instinctive, fix things as you move, and don't carry baggage. Never pad rows into the future to be safe. Only when something must happen at an exact moment, call clock() right before you write and give the time itself, like @ 14.2: a row that has passed by the time your save lands is skipped, and the motion heads for the next one.
 5. Edit, don't rewrite. Change the rows still to come and keep the ones that are right.
 6. Keep looking. Call look(since=<latest now>) as soon as you have read a reply. Never wait or sleep for a motion to finish; you can only correct what you see.
-7. Change course at once. When the plan is wrong, replace the rows still to come right away. Never wait for an old plan to play out.
+7. Change course at once. When the plan is wrong, delete the rows still to come right away and write a new @ with new ones. Never wait for an old plan to play out.
 8. End every plan in a pose that is safe to hold. When the rows run out, every joint holds its last target, so running out of plan should only ever mean a pause.
 9. Nothing checks your work. Compare plan with real, and the pictures with what you expected. When they differ, work out why: a joint may have hit something, reached a limit, or be too weak for the load.
 10. You choose what you see. look(camera="head") is your own eyes, the default; look(camera="outside") is a third-person view of your whole body from the front left and above. look(camera="outside", zoom=2) zooms the outside view in, from 1 to 3, and it stays until you change it. Each look shows one camera; switch whenever you like. To see something more closely with your own eyes, move your body accordingly, because your eyes have no zoom. In your own eyes a hand that covers an object may be in front of it or above it: when unsure where something is, look from outside, or {move} and look again.
@@ -55,7 +55,7 @@ THE RULES
 HOW TO WORK
 1. Call look() to see where your body is and, through your eyes or from outside, what is around you. Nothing tells you where things are; you find out by looking.
 2. Move right away, before you read or plan anything more: {first}. The look you just took lists your joints by name with their angles, which is enough for it. While it plays, call body() once. It describes your body: every link, joint axis and limit, the motors, the touch patches and the camera. Look things up in it when you need them.
-{stance}{plan}. Plan the whole task roughly in your head, then write it into the motion file a part at a time, each timed from clock(), and save. Rough is fine: you will correct it as it plays.
+{stance}{plan}. Plan the whole task roughly in your head, then write it into the motion file a part at a time, each starting with a new @, and save. Rough is fine: you will correct it as it plays.
 {watch}. Look, compare, write what comes next, and again, until the angles and pictures show that the request is done. Then tell the user what you did and what you saw.
 
 The exact rules for the file and the feedback follow."""
@@ -70,12 +70,20 @@ RULES = """\
 MOTION FILE RULES
 Motion file: {motion_file}
 The file does not exist until you first write it.
-Each row is: @ <seconds> <joint> <degrees> [<joint> <degrees> ...]     ('#' starts a comment)
-- Times are absolute sim time in seconds, in increasing order. The current sim time is at the top of every look reply.
+Each row is: +<seconds> <joint> <degrees> [<joint> <degrees> ...]     ('#' starts a comment)
+         or: @ <seconds> <joint> <degrees> [<joint> <degrees> ...]
+A new motion:
+    @
+    +0.8 right_shoulder_pitch -90
+    +0.5 right_elbow 45
+- A @ alone on its line starts a motion as soon as it can: right after the rows before it, or the moment your save lands if those have passed. The world fills in the time, never in your file, and your next look says it: "@ is 15.3 s".
+- + counts from the row before it: here the shoulder arrives 0.8 s after the start and the elbow 0.5 s after that.
+- @ <seconds> is absolute sim time, the same clock as the feedback. Rows go in increasing order of time. The current sim time is at the top of every look reply.
+- A @ that has begun keeps its time when you save again, as long as the row right after it is unchanged, so you can edit the rest of the motion while it plays. To do something again, or to go on after your rows have run out, add a new @ at the end; + rows added to a motion that is over have passed already.
 - Angles are absolute targets in degrees. List only the joints that change; every other joint holds its last target.
 - Each joint's motor also takes <joint>.stiffness (Nm/deg), <joint>.damping (Nm*s/deg) and <joint>.torque (Nm), for example: @ 12.0 right_elbow.stiffness 0.5 right_elbow.torque 3. They follow the same rules as angles: absolute values, held until changed, changing in a straight line between rows. MOTORS in body() says what they do and their ranges.
 - You can speak aloud: say "<words>" in a row speaks them when that row's time comes, for example: @ 12.0 right_shoulder_pitch -60 say "this one?". A row may also hold only words: @ 13.5 say "got it". One say per row; starting a new one cuts off what you are still saying. The words may hold anything but a double quote; '#' inside them is not a comment.
-{slides}- A joint moves at constant speed toward its next row's target and arrives exactly at that row's time. The move starts at the joint's previous row, or now if that row has passed, however long ago it was. To hold still and then move, repeat the old value at the time the move should start.
+{slides}- A joint moves at constant speed toward its next row's target and arrives exactly at that row's time. The move starts at the joint's previous row or at the @ before it, whichever is later, or now if that has passed, however long ago it was. To hold still and then move, repeat the old value at the time the move should start.
 - Edit the file; do not write it again from scratch. Change the rows still to come and keep the ones that are right. Before you add a row, check each joint's previous row, since that is where its move starts.
 - Rows whose time has passed have no effect: you may leave them or delete them. If a row passes while you are still writing, the motion goes on from where it is commanded now to the next row still to come.
 - Plan as far ahead as the task needs; there is no limit.

@@ -67,8 +67,8 @@ def build_server(tools: Tools) -> MCPServer:
 
     @server.tool(structured_output=False)
     async def clock(ctx: Context) -> list:
-        """The current sim time, nothing else. Call it right before you write the motion
-        file, and time the rows from it."""
+        """The current sim time, nothing else. Call it right before you write a row that
+        must happen at an exact time; a new motion that starts with a bare @ needs no time."""
         return answer("clock()", lambda: [tools.clock()])
 
     @server.tool(structured_output=False, description=LOOK)
