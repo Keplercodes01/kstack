@@ -137,6 +137,22 @@ class MotionFile(WorldTest):
         self.assertEqual(self.notes(), ["motion file in effect, rows up to 5 s"])
         self.assertAlmostEqual(self.real("right_elbow"), 30, delta=3)
 
+    def test_a_bare_start_begins_when_the_save_lands_and_edits_do_not_restart_it(self):
+        self.world.advance(3.0)
+        self.save("@\n+1 right_elbow 40\n+1 right_elbow 0\n")
+        self.world.advance(0.7)
+        self.assertEqual(self.notes(), ["motion file in effect, @ is 3.2 s, rows up to 5.2 s"])
+        self.save("@\n+1 right_elbow 40\n+2 right_elbow 20\n")  # edited while it plays
+        self.world.advance(3.0)
+        self.assertEqual(self.notes()[1:], ["motion file in effect, rows up to 6.2 s"])
+        plans = {m.time: m.plan[self.elbow] for m in self.world.view(-1).moments}
+        self.assertAlmostEqual(plans[3.7], 20, places=4)
+        self.assertAlmostEqual(plans[4.2], 40, places=4)
+        self.assertAlmostEqual(plans[5.2], 30, places=4)
+        self.save("@\n+1 right_elbow 40\n+2 right_elbow 20\n@\n+1 right_elbow 40\n")
+        self.world.advance(0.3)
+        self.assertEqual(self.notes()[-1], "motion file in effect, @ is 6.9 s, rows up to 7.9 s")
+
     def test_a_refused_file_leaves_the_old_plan_playing(self):
         self.save("@ 2.0 right_elbow 40\n")
         self.world.advance(1.0)

@@ -41,6 +41,13 @@ class Parse(unittest.TestCase):
             '@ 1 right_elbow "10"': "in double quotes",
             '@ 1 say "hi" right_elbow': "line 1",
             'say "hi"': "must start with '@",
+            "+0.5 right_elbow 10": "no row before it",
+            "@\n+0 right_elbow 10": "above 0",
+            "@\n+x right_elbow 10": "not a number",
+            "@\n+0.5 right_elbow": "line 2",
+            "@ right_elbow 10": "stands alone",
+            '@ say "hi"': "stands alone",
+            "@ +0.5 right_elbow 10": "stands alone",
         }
         for text, expected in cases.items():
             with self.assertRaises(motion.MotionError) as caught:
@@ -59,6 +66,42 @@ class Parse(unittest.TestCase):
         self.assertEqual([row.targets for row in rows], [
             (("right_elbow", 30.0),), (), (("right_elbow", 0.0),), (("right_elbow", 10.0),)
         ])
+
+
+class Start(unittest.TestCase):
+    """A bare '@': the world fills in when it starts."""
+
+    BLOCK = "@\n+0.8 right_elbow 40\n+0.5 right_elbow 0\n"
+
+    def times(self, text, now, before=()):
+        return [row.time for row in motion.parse(text, NAMES, now, before)]
+
+    def test_it_starts_when_the_save_lands_and_no_row_is_lost(self):
+        self.assertEqual(self.times(self.BLOCK, 15.3), [15.3, 16.1, 16.6])
+        self.assertEqual(self.times("@ 12 right_elbow 5\n" + self.BLOCK, 15.3), [12, 15.3, 16.1, 16.6])
+        self.assertEqual(self.times("@\n+ 0.8 right_elbow 40", 15.3), [15.3, 16.1])  # a space after + is fine
+
+    def test_it_waits_for_the_rows_before_it(self):
+        self.assertEqual(self.times("@ 12 right_elbow 5\n" + self.BLOCK, 11.0), [12, 12, 12.8, 13.3])
+
+    def test_plus_counts_from_a_timed_row_too(self):
+        self.assertEqual(self.times("@ 12 right_elbow 5\n+0.5 right_elbow 9\n@ 14 right_elbow 0", 11.0), [12, 12.5, 14])
+
+    def test_once_begun_it_keeps_its_time_while_its_opening_row_stays(self):
+        before = motion.starts(motion.parse(self.BLOCK, NAMES, 10.0))
+        self.assertEqual(self.times("@\n+0.8  right_elbow 40 # same\n+0.7 right_elbow 5", 10.5, before), [10, 10.8, 11.5])
+        self.assertEqual(self.times("@\n+0.8 right_elbow 41", 10.5, before), [10.5, 11.3])  # a new motion
+        self.assertEqual(self.times(self.BLOCK * 2, 20.0, before), [10, 10.8, 11.3, 20, 20.8, 21.3])  # again
+
+    def test_one_still_waiting_moves_up_when_the_rows_before_it_go(self):
+        before = motion.starts(motion.parse("@ 12 right_elbow 5\n" + self.BLOCK, NAMES, 11.0))
+        self.assertEqual(self.times(self.BLOCK, 11.5, before), [11.5, 12.3, 12.8])
+
+    def test_joints_hold_until_a_start_still_to_come(self):
+        paths = plan("@ 2 left_elbow 10\n@\n+1 right_elbow 40\n+1 left_elbow 0")
+        for time, expected in [(1.0, 0), (2.0, 0), (2.5, 20), (3.0, 40)]:
+            self.assertAlmostEqual(motion.sample(paths, time)[ELBOW], expected)
+        self.assertAlmostEqual(motion.sample(paths, 3.0)[NAMES.index("left_elbow")], 5)  # overlaps the other elbow
 
 
 class Plan(unittest.TestCase):

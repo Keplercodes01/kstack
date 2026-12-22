@@ -53,16 +53,19 @@ kstack starts right away and looks for a newer release once the page is open; if
   ```
   @ 12.0 right_shoulder_pitch -30 right_elbow 45
   @ 12.8 right_shoulder_pitch -90 right_elbow.stiffness 0 right_elbow.torque 5 say "this one?"
+  @
+  +0.8 right_shoulder_pitch -30
+  +0.5 right_elbow 45
   ```
 
-  Absolute times in seconds, only the channels that change, straight lines between rows. A joint's name sets its target angle in degrees; `.stiffness`, `.damping` and `.torque` drive its motor. `say "<words>"` speaks them aloud when the row's time comes, in macOS's Daniel voice (the console's VOICE dropdown picks another English voice, or Off), and the agent's feedback notes what it said. Rows whose time has passed are skipped. Nothing is refused that a body would handle itself: a fast move is made as fast as the motors allow, the motor's aim stops at a joint's limit, as a real robot's controller does, and a motor's output is clipped to its rated torque. Only stiffness and damping are checked, against the range known to be stable; a file outside it is not taken, and the previous plan keeps playing.
-- **Time and the agent's turn.** The agent looks, thinks, reads the clock, then writes, and only then does its save land:
+  Absolute times in seconds, or `+` seconds after the row before. A bare `@` starts a motion as soon as it can: right after the rows before it, or the moment the save lands if those have passed. Only the channels that change are listed, with straight lines between rows. A joint's name sets its target angle in degrees; `.stiffness`, `.damping` and `.torque` drive its motor. `say "<words>"` speaks them aloud when the row's time comes, in macOS's Daniel voice (the console's VOICE dropdown picks another English voice, or Off), and the agent's feedback notes what it said. Rows whose time has passed are skipped. Nothing is refused that a body would handle itself: a fast move is made as fast as the motors allow, the motor's aim stops at a joint's limit, as a real robot's controller does, and a motor's output is clipped to its rated torque. Only stiffness and damping are checked, against the range known to be stable; a file outside it is not taken, and the previous plan keeps playing.
+- **Time and the agent's turn.** The agent looks, thinks, then writes, and only then does its save land:
 
   ```
-  look ──► think ──► clock() ──► write ──► save lands, robot moves
+  look ──► think ──► write ──► save lands, @ is filled in, robot moves
   ```
 
-  Thinking can take 5–30 s, so the agent times its rows from the clock it reads after thinking, not from the look before it. That leaves only the writing time, which grows with how much text it writes, not how many seconds of motion it covers. Rows are joined by straight lines, so a 10-second reach can be two rows. A save that lands a little late just skips the rows that passed and heads for the next one. One that lands early only makes the first move slower. Rows it doesn't change keep their times, so an edit never interrupts the motion still playing.
+  Thinking and writing can take 5–30 s, and the agent can't know how long beforehand. So it starts a new motion with a bare `@`, the world fills in the time when the save lands, and no row is lost. The file itself is never touched; a note in the feedback says `@ is 15.3 s`, so everything still shares one clock. Once begun, a `@` keeps its time through later saves for as long as the row after it is unchanged. When a moment matters, the agent reads `clock()` and gives the time itself; a row that has passed by the time its save lands is skipped. Rows it doesn't change keep their times, so an edit never interrupts the motion still playing.
 - **Feedback is raw.** Every 0.1 s the world records what each motor was aiming for (`plan`) and where each joint really was (`real`), plus touch on patches of skin covering the whole body (39 on the H2 Plus), each as a pressing and a shear force (fingertips and finger bases, palms, heels, toes, head, chest, back, pelvis, upper arms, forearms, thighs, shins), which way gravity pulls in the pelvis, torso, head, palms and feet, and, for the full body, the pelvis tilt and height. Both cameras take a frame every 0.25 s:
 
   ```
@@ -73,7 +76,7 @@ kstack starts right away and looks for a newer release once the page is open; if
   Nothing is compared, flagged or scored for the agent. It reads the gap between plan and real, and the pictures, and works out what went wrong itself.
 - **Senses.** The agent sees through two cameras: one in the face, at eye height, which turns with the neck (or, on a robot without one, the waist), and an outside third-person camera that follows the robot from the front left and above, so it can see its whole body in the world. It picks one per look and switches as it likes, and can zoom the outside camera in (1× to 3×) until it changes it again. The head camera has no zoom: to see something more closely, it moves its body. It knows its body from a plain-text description: every link, joint axis, limit, mass and motor.
 
-The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to move the moment it is asked, to read the clock right before it writes and start a few seconds after it, writing neither extremely long sequences nor extremely short ones, rather than padding the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, to stay with a long task instead of signing off, and never to give up: it has no choice but to try.
+The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to move the moment it is asked, to start every new motion with a bare `@`, writing neither extremely long sequences nor extremely short ones, rather than padding the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, to stay with a long task instead of signing off, and never to give up: it has no choice but to try.
 
 ## Tools
 
@@ -83,7 +86,7 @@ The agent reaches the robot only through an MCP server over HTTP:
 |---|---|
 | `instructions()` | Read first. A short plain-English guide: the rules, how to work, the motion file format and the feedback |
 | `body()` | The body as reference: every link, joint, limit and motor, the hands, touch patches and camera |
-| `clock()` | The current sim time, nothing else. The agent thinks while the world runs, so the "now" of its last look is stale by the time it writes; it reads the clock right before writing and times its rows from that |
+| `clock()` | The current sim time, nothing else. The agent thinks while the world runs, so the "now" of its last look is stale by the time it writes; when something must happen at an exact moment, it reads the clock right before writing |
 | `look(since=None, command="", fingers=False, camera="head", zoom=None)` | Everything that happened after sim time `since`, or only the current moment without it. Returns at once with plan and real lines, touch, notes on saved files and up to 6 frames from the chosen camera, `head` or `outside`. `zoom` (1 to 3) zooms the outside camera from its next frame until changed |
 
 `look` keeps no state between calls, so any number of agents can watch one robot; the outside camera's zoom is the one exception, kept by the world for all of them.

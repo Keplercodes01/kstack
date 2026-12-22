@@ -11,6 +11,17 @@ future row, and arrives at the new row's time. Channels not mentioned hold.
 A row may also speak: `say "<words>"` anywhere in it, or alone. The words are
 said aloud when the row's time comes; inside the quotes '#' is not a comment.
 
+A row may count from the one before it instead of giving its time, and a bare
+'@' starts a motion as soon as it can: right after the rows before it or, if
+those have passed, the moment the save lands. The world fills in that time.
+
+    @
+    +0.8 right_shoulder_pitch -90
+    +0.5 right_elbow 45
+
+Once begun, a bare '@' keeps its time through later saves, for as long as the
+row after it stays the same. Past `parse`, every row has an absolute time.
+
 Rows at or before the current time are ignored: they have passed. The world
 does not wait for the agent, so a row can pass while it is still being written.
 """
@@ -35,6 +46,10 @@ class Row:
     time: float
     targets: tuple[tuple[str, float], ...]
     speech: str | None = None  # words to say aloud at this row's time
+    opening: str | None = None  # a bare '@' only: the text of the row after it, which it is known by
+
+
+Starts = list[tuple[str, float]]  # each bare '@' of a file: its opening and the time it was given
 
 
 SAY = re.compile(r'(?<!\S)say\s+"([^"]*)"')
@@ -51,17 +66,36 @@ def _strip_comment(line: str) -> tuple[str, bool]:
     return line, quoted
 
 
-def parse(text: str, channel_names: list[str]) -> list[Row]:
+def starts(rows: list[Row]) -> Starts:
+    return [(row.opening, row.time) for row in rows if row.opening is not None]
+
+
+def parse(text: str, channel_names: list[str], now: float = 0.0, before: Starts = ()) -> list[Row]:
+    """The file's rows, each with its absolute time. `now` is when the save landed and
+    `before` the `starts` of the file it replaces: what a bare '@' is filled in from."""
     known = set(channel_names)
-    rows: list[Row] = []
+    lines = []
     for number, raw in enumerate(text.splitlines(), start=1):
         content, open_quote = _strip_comment(raw)
-        content = content.strip()
-        if not content:
-            continue
-        where = f"line {number}"
         if open_quote:
-            raise MotionError(f"{where}: a double quote is not closed")
+            raise MotionError(f"line {number}: a double quote is not closed")
+        if content.strip():
+            lines.append((number, content.strip()))
+    before = list(before)
+    rows: list[Row] = []
+    for i, (number, content) in enumerate(lines):
+        where = f"line {number}"
+        if content == "@":
+            opening = " ".join(lines[i + 1][1].split()) if i + 1 < len(lines) else ""
+            time = now
+            same = next((j for j, (known_by, _) in enumerate(before) if known_by == opening), None)
+            if same is not None:  # one that has begun keeps its time; one still waiting is worked out again
+                time = min(now, before[same][1])
+                del before[: same + 1]
+            if rows:
+                time = max(time, rows[-1].time)
+            rows.append(Row(line=number, time=time, targets=(), opening=opening))
+            continue
         said = SAY.findall(content)
         if len(said) > 1:
             raise MotionError(f"{where}: 'say' appears twice in one row")
@@ -71,16 +105,27 @@ def parse(text: str, channel_names: list[str]) -> list[Row]:
         tokens = SAY.sub(" ", content).split()
         if "say" in tokens or any('"' in token for token in tokens):
             raise MotionError(f'{where}: the words to say go in double quotes right after it: say "<words>"')
-        if not tokens or tokens[0] != "@":
+        if tokens and tokens[0].startswith("+") and tokens[0] != "+":
+            tokens[:1] = ["+", tokens[0][1:]]
+        if not tokens or tokens[0] not in ("@", "+"):
             got = tokens[0] if tokens else content
-            raise MotionError(f"{where}: a row must start with '@ <seconds>', got '{got}'")
+            raise MotionError(f"{where}: a row must start with '@ <seconds>' or '+<seconds>', got '{got}'")
+        mark = tokens[0]
+        if mark == "@" and (len(tokens) == 1 or tokens[1] in known or tokens[1].startswith("+")):
+            raise MotionError(f"{where}: a bare '@' stands alone on its line; what it starts goes in the '+<seconds>' rows after it")
         if len(tokens) < (2 if speech else 4) or len(tokens) % 2 != 0:
-            raise MotionError(f"{where}: expected '@ <seconds> <channel> <value> ...'")
+            raise MotionError(f"{where}: expected '{mark}{' ' if mark == '@' else ''}<seconds> <channel> <value> ...'")
         try:
             time = float(tokens[1])
         except ValueError:
             raise MotionError(f"{where}: time '{tokens[1]}' is not a number") from None
-        if not np.isfinite(time) or time < 0:
+        if mark == "+":
+            if not np.isfinite(time) or time <= 0:
+                raise MotionError(f"{where}: '+' takes a finite number of seconds above 0, got {tokens[1]}")
+            if not rows:
+                raise MotionError(f"{where}: '+{tokens[1]}' has no row before it to count from; put a bare '@' first")
+            time = round(rows[-1].time + time, 6)
+        elif not np.isfinite(time) or time < 0:
             raise MotionError(f"{where}: time must be a finite number >= 0, got {tokens[1]}")
         if rows and time <= rows[-1].time:
             raise MotionError(
@@ -120,6 +165,12 @@ def plan(rows: list[Row], channels: list[Channel], now: float, current: np.ndarr
     values = [[float(value)] for value in current]
     for row in rows:
         if row.time <= now:
+            continue
+        if row.opening is not None:  # everything holds until a bare '@', so what follows starts there
+            for channel_times, channel_values in zip(times, values):
+                if channel_times[-1] < row.time:
+                    channel_times.append(row.time)
+                    channel_values.append(channel_values[-1])
             continue
         for name, target in row.targets:
             i = index[name]

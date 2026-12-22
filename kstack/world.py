@@ -119,6 +119,7 @@ class World:
         body.command(self.data, self.commanded)
         self._paths: motion.Paths | None = None
         self._plan_end: float | None = None
+        self._starts: motion.Starts = []  # the times given to the bare '@'s of the file in effect
         self._speech: list[tuple[float, str]] = []  # words still to say, from the file in effect, in time order
         self._stamp = None  # (mtime, size) of the motion file at the last check
         self._settled = True
@@ -214,19 +215,22 @@ class World:
     def _take(self, text: str) -> None:
         now = self.time
         try:
-            rows = motion.parse(text, self._channel_names)
+            rows = motion.parse(text, self._channel_names, now, self._starts)
             paths = motion.plan(rows, self.body.channels, now, self.commanded)
         except motion.MotionError as error:
             note = f"motion file refused, the previous plan keeps playing: {error}"
         else:
             self._paths = paths
             self._speech = [(row.time, row.speech) for row in rows if row.speech and row.time > now]
-            ahead = [row.time for row in rows if row.time > now]
+            ahead = [row.time for row in rows if row.time > now and row.opening is None]
             self._plan_end = ahead[-1] if ahead else None
+            starts = motion.starts(rows)
+            filled = [f"{when:g} s" for opening, when in starts if (opening, when) not in self._starts]
+            self._starts = starts
             note = (
-                f"motion file in effect, rows up to {ahead[-1]:g} s"
-                if ahead
-                else "motion file in effect, no rows ahead: holding the current targets"
+                "motion file in effect, "
+                + (f"@ is {' and '.join(filled)}, " if filled else "")
+                + (f"rows up to {ahead[-1]:g} s" if ahead else "no rows ahead: holding the current targets")
             )
         with self.lock:
             self.notes.append(Note(now, note))
