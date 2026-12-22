@@ -67,7 +67,7 @@ def agent_for(model: str, effort: str | None = None):
 
 @dataclass(frozen=True)
 class ClaudeCode:
-    model: str  # e.g. claude-opus-5-5
+    model: str  # e.g. claude-opus-5-6
     effort: str | None = None  # low, medium, high, xhigh or max; None leaves the model's default
 
     name = "claude-code"

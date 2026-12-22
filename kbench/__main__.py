@@ -1,6 +1,6 @@
 """Run kbench from the repository root:
 
-    .venv/bin/python -m kbench trial push_cube --model claude-opus-5-5
+    .venv/bin/python -m kbench trial push_cube --model claude-opus-5-6
 
 The model's name picks its agent: claude-* runs in Claude Code, gpt-* in Codex,
 gemini-* in Gemini CLI, each on its user's own login. Each trial appends one line
@@ -59,7 +59,7 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     one = commands.add_parser("trial", help="run one task once with one model")
     one.add_argument("task", choices=sorted(TASKS))
-    one.add_argument("--model", required=True, help="e.g. claude-opus-5-5, gpt-6.3-astra or gemini-3.5-flash")
+    one.add_argument("--model", required=True, help="e.g. claude-opus-5-6, gpt-6.3-astra or gemini-3.5-flash")
     one.add_argument("--effort", choices=EFFORTS, help="default: the model's own")
     one.add_argument("--limit", type=float, help="sim seconds, instead of the task's own limit")
     one.add_argument("--keep", action="store_true", help="keep the agent's transcript, without its pictures")

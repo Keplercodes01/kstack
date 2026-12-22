@@ -1,6 +1,6 @@
 """The console: one world, one agent conversation, watched and prompted from a browser.
 
-    kstack [--scene plain|grab|steps|primary|<scene.xml>] [--model claude-opus-5-5] [--effort low]
+    kstack [--scene plain|grab|steps|primary|<scene.xml>] [--model claude-opus-5-6] [--effort low]
 
 It starts the world and opens the page. The world runs from then on and never
 pauses. Each request on the page goes to the same agent conversation (Claude
@@ -68,9 +68,9 @@ CLOCK_PERIOD = 0.5  # seconds between clock updates to each page
 # those whose CLI is installed are offered. Fable needs usage credits on some plans.
 MODELS = {
     "claude": {
-        "claude-opus-5-5": "Opus 5.5", "claude-opus-5": "Opus 5", "claude-opus-4-8": "Opus 4.8",
-        "claude-opus-4-7": "Opus 4.7", "claude-opus-4-6": "Opus 4.6",
-        "claude-sonnet-5-5": "Sonnet 5.5", "claude-sonnet-5": "Sonnet 5", "claude-sonnet-4-6": "Sonnet 4.6",
+        "claude-opus-5-6": "Opus 5.6", "claude-opus-5-5": "Opus 5.5", "claude-opus-5": "Opus 5",
+        "claude-opus-4-8": "Opus 4.8", "claude-opus-4-7": "Opus 4.7", "claude-opus-4-6": "Opus 4.6",
+        "claude-sonnet-5-6": "Sonnet 5.6", "claude-sonnet-5-5": "Sonnet 5.5", "claude-sonnet-5": "Sonnet 5", "claude-sonnet-4-6": "Sonnet 4.6",
         "claude-haiku-5-5": "Haiku 5.5", "claude-haiku-4-5": "Haiku 4.5",
         "claude-fable-5-2": "Fable 5.2", "claude-fable-5-1": "Fable 5.1", "claude-fable-5": "Fable 5",
     },

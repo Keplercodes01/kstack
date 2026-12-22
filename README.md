@@ -177,7 +177,7 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 kbench runs a task with a model and judges it from the sim's true state, which the agent never sees. It uses kstack as it is: the harness itself never scores.
 
 ```
-.venv/bin/python -m kbench trial push_cube --model claude-opus-5-5 [--effort high] [--limit S] [--keep]
+.venv/bin/python -m kbench trial push_cube --model claude-opus-5-6 [--effort high] [--limit S] [--keep]
 ```
 
 The model's name picks its agent, which must be installed and signed in as for the console: `claude-*` runs in Claude Code, `gpt-*` in Codex (for example `gpt-6.3-astra`), `gemini-*` in Antigravity (for example `gemini-4-hydrogen`).
