@@ -86,7 +86,7 @@ The agent reaches the robot only through an MCP server over HTTP:
 | `clock()` | The current sim time, nothing else. The agent thinks while the world runs, so the "now" of its last look is stale by the time it writes; it reads the clock right before writing and times its rows from that |
 | `look(since=None, command="", fingers=False, camera="head", zoom=None)` | Everything that happened after sim time `since`, or only the current moment without it. Returns at once with plan and real lines, touch, notes on saved files and up to 6 frames from the chosen camera, `head` or `outside`. `zoom` (1 to 3) zooms the outside camera from its next frame until changed |
 
-`look` keeps no state between calls, so any number of agents can watch one robot.
+`look` keeps no state between calls, so any number of agents can watch one robot; the outside camera's zoom is the one exception, kept by the world for all of them.
 
 ## Console
 
