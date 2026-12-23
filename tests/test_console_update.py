@@ -122,7 +122,7 @@ class InstallTest(Faked):
 
 
 class OfferTest(unittest.TestCase):
-    """The console's side: it asks GitHub only once a page is open, and the page's answer counts."""
+    """The console's side: it asks GitHub every time the page is opened, and the page's answer counts."""
 
     def setUp(self):
         for patcher in (mock.patch.object(main, "build_server"), mock.patch.object(main, "start_in_background"), mock.patch.object(main, "_wait_for"), mock.patch("builtins.print")):
@@ -140,18 +140,34 @@ class OfferTest(unittest.TestCase):
         urllib.request.urlopen(self.url + path, b"", timeout=5).close()
         self.console._obey()
 
-    def test_github_is_asked_once_a_page_is_open(self):
+    def wait_for(self, true) -> None:
+        deadline = time.monotonic() + 5
+        while not true() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(true())
+
+    def test_github_is_asked_every_time_the_page_is_opened(self):
         found = {"here": "0.9.1", "latest": "0.10.0"}
         with mock.patch.object(main, "newer", return_value=found) as newer:
-            looking = threading.Thread(target=main.look_for_update, args=(self.console, set()), daemon=True)
-            looking.start()
-            time.sleep(0.2)
-            newer.assert_not_called()
-            with urllib.request.urlopen(self.url + "/events", timeout=5) as events:
-                looking.join(5)
-                newer.assert_called_once()
-                said = (json.loads(line[6:]) for line in events if line.startswith(b"data: "))
-                self.assertEqual(next(each["update"] for each in said if each.get("update")), found)
+            for opened in (1, 2):  # a no lasts until the page is opened again
+                self.post("/opened")
+                self.wait_for(lambda: self.console.feed.update == found)
+                self.assertEqual(newer.call_count, opened)
+                self.post("/later")
+                self.assertIsNone(self.console.feed.update)
+
+    def test_an_offer_reaches_the_page(self):
+        self.console.feed.offer({"here": "0.9.1", "latest": "0.10.0"})
+        with urllib.request.urlopen(self.url + "/events", timeout=5) as events:
+            said = (json.loads(line[6:]) for line in events if line.startswith(b"data: "))
+            self.assertEqual(next(each["update"] for each in said if each.get("update")), self.console.feed.update)
+
+    def test_opening_a_page_does_not_undo_a_yes(self):
+        self.console.feed.offer({"here": "0.9.1", "latest": "0.10.0"})
+        self.post("/update")
+        with mock.patch.object(main, "newer", return_value={"here": "0.9.1", "latest": "0.10.0"}):
+            main.look_for_update(self.console, set())
+        self.assertTrue(self.console.feed.update["accepted"])
 
     def test_a_yes_ends_the_world_for_it(self):
         self.post("/update")  # nothing was offered

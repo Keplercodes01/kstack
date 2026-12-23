@@ -34,7 +34,7 @@ In the Terminal, once:
 
 On a Mac, that first run also adds kstack to your Applications folder. From then on, open it like any other app, from Launchpad, Spotlight or the Dock; quitting it stops the world.
 
-kstack starts right away and looks for a newer release once the page is open; if there is one, a popup asks whether to update. Nothing is downloaded unless you say yes, which ends the world that is running. If you say no, it asks again the next time you open kstack. `kstack --auto-update off` stops it asking, for the app too, and `on` turns that back on; to update by hand, run `uv tool install --reinstall git+https://github.com/Keplercodes01/kstack`. `uv tool uninstall kstack` removes it; then drag kstack from Applications to the Bin.
+kstack starts right away and looks for a newer release every time you open the page; if there is one, a popup asks whether to update. Nothing is downloaded unless you say yes, which ends the world that is running. If you say no, it asks again the next time you open the page. `kstack --auto-update off` stops it asking, for the app too, and `on` turns that back on; to update by hand, run `uv tool install --reinstall git+https://github.com/Keplercodes01/kstack`. `uv tool uninstall kstack` removes it; then drag kstack from Applications to the Bin.
 
 ## How it works
 

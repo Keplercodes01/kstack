@@ -347,7 +347,7 @@ class Console:
         self.agent: Agent | TurnAgent | None = None
         self.session: str | None = None  # the conversation, kept across agents until a new world
         self.talking = None  # the agent kind whose conversation that is
-        self.opened = threading.Event()  # a page on this computer has been open
+        self.looking = threading.Lock()  # held while GitHub is asked for a newer release
         self.updating: dict[str, str] | None = None  # the update that was accepted: the world ends for it
 
     def new_world(self) -> None:
@@ -528,6 +528,10 @@ def handler(console: Console, about: dict):
                 about["choice"] = choice  # what the page shows with the new world
                 about["updated"] = None  # said once, with the first world
                 console.commands.put(("new", choice))
+            elif path == "/opened":  # every time the page is opened, look for a newer release
+                if self._here():
+                    others = {DEFAULT_PORT} - {self.server.server_port}
+                    threading.Thread(target=look_for_update, args=(console, others), name="update", daemon=True).start()
             elif path in ("/update", "/later"):  # the answer to the offer
                 if not self._here():
                     return self._send(403, "text/plain", b"only on the computer kstack runs on")
@@ -573,8 +577,6 @@ def handler(console: Console, about: dict):
             feed = console.feed
             self._stream("text/event-stream")
             world, seen, here = None, 0, self._here()
-            if here:
-                console.opened.set()
             try:
                 while True:
                     with feed.changed:
@@ -614,10 +616,14 @@ def handler(console: Console, about: dict):
 
 
 def look_for_update(console: Console, others: set[int]) -> None:
-    """Once a page is open, ask GitHub for a newer release and offer it there."""
-    console.opened.wait()
-    found = newer(others)
-    if found:
+    """Ask GitHub for a newer release and offer it on the page."""
+    if not console.looking.acquire(blocking=False):
+        return  # another page has just asked: its answer shows on this one too
+    try:
+        found = newer(others)
+    finally:
+        console.looking.release()
+    if found and not console.updating:
         print(f"kstack {found['latest']} is out, this is {found['here']}: the page asks whether to update", flush=True)
         console.feed.offer(found)
 
@@ -666,8 +672,6 @@ def main() -> int:
     server = ThreadingHTTPServer((args.host, args.port), handler(console, about))
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, name="page", daemon=True).start()
-    if not updated:  # else it was just asked
-        threading.Thread(target=look_for_update, args=(console, {DEFAULT_PORT} - {args.port}), name="update", daemon=True).start()
     url = f"http://127.0.0.1:{args.port}"
     print(f"kstack  {url}   (Ctrl-C to quit)", flush=True)
     if make_app(DEFAULT_PORT):
