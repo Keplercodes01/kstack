@@ -386,10 +386,12 @@ def _add_stage(spec: mujoco.MjSpec) -> None:
         name="floor",
         type=mujoco.mjtTexture.mjTEXTURE_2D,
         builtin=mujoco.mjtBuiltin.mjBUILTIN_CHECKER,
-        rgb1=[0.82, 0.83, 0.85],
-        rgb2=[0.74, 0.75, 0.78],
-        width=256,
-        height=256,
+        mark=mujoco.mjtMark.mjMARK_EDGE,
+        rgb1=[0.2, 0.3, 0.4],  # dark blue, so a light robot stands out against it
+        rgb2=[0.1, 0.2, 0.3],
+        markrgb=[0.8, 0.8, 0.8],
+        width=300,
+        height=300,
     )
     spec.add_texture(
         name="sky",
@@ -400,7 +402,7 @@ def _add_stage(spec: mujoco.MjSpec) -> None:
         width=256,
         height=1536,
     )
-    floor = spec.add_material(name="floor", texrepeat=[4, 4])
+    floor = spec.add_material(name="floor", texrepeat=[5, 5], texuniform=True)  # as MuJoCo Menagerie's floor
     floor.textures[mujoco.mjtTextureRole.mjTEXROLE_RGB] = "floor"
     spec.worldbody.add_geom(
         name="floor",
