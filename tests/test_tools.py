@@ -53,15 +53,15 @@ class ToolsTest(unittest.TestCase):
 class Instructions(ToolsTest):
     def test_the_rules_come_first_in_plain_english(self):
         text = self.tools.instructions()
-        self.assertTrue(text.startswith("INSTRUCTIONS\nBe extremely fast. Don't sit idle."))
+        self.assertTrue(text.startswith("INSTRUCTIONS\nBe more instinctive. Don't overthink"))
         rules = text.index("THE RULES")
         self.assertLess(rules, 1500)  # within the first lines, before anything else
         for rule in (
-            "1. Balance is paramount", "The world never waits", "Saving the motion file is acting", "4. Start soon. Start every new motion with a new @",
+            "1. Be extremely fast. Don't sit idle.", "Internalise properly, this is the most important rule.", "2. Balance is paramount", "The world never waits", "Saving the motion file is acting", "5. Start soon. Start every new motion with a new @",
             "Edit, don't rewrite", "Keep looking", "Change course at once",
-            "safe to hold", "9. Nothing checks your work",
-            "You choose what you see", "11. Never give up", "12. Move from the instant you receive the message",
-            "13. Stay around",
+            "safe to hold", "10. Nothing checks your work",
+            "You choose what you see", "12. Never give up", "13. Move from the instant you receive the message",
+            "14. Stay around",
         ):
             self.assertIn(rule, text)
         self.assertNotIn("Cover your thinking", text)
