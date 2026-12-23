@@ -31,6 +31,8 @@ FRAMES_DIR = "frames"
 
 GUIDE = """\
 INSTRUCTIONS
+Be extremely fast. Don't sit idle. Treat idle as a crime. Don't think for too long planning. You might think you're going to do it better. You're not. You're wasting time if you're thinking longer than 5-10 s. Don't waste time and sit idle. This is the central rule. Work out everything with instinct, not by literally calculating things.
+
 Be more instinctive. Don't overthink: move on your first good guess, watch what happens and correct it. A rough move now beats a careful plan later, because the world does not wait while you think.
 
 Read the rest of this and follow it exactly. It is short on purpose.

@@ -53,7 +53,7 @@ class ToolsTest(unittest.TestCase):
 class Instructions(ToolsTest):
     def test_the_rules_come_first_in_plain_english(self):
         text = self.tools.instructions()
-        self.assertTrue(text.startswith("INSTRUCTIONS\nBe more instinctive. Don't overthink"))
+        self.assertTrue(text.startswith("INSTRUCTIONS\nBe extremely fast. Don't sit idle."))
         rules = text.index("THE RULES")
         self.assertLess(rules, 1500)  # within the first lines, before anything else
         for rule in (
