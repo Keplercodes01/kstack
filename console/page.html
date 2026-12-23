@@ -187,8 +187,8 @@ optgroup, option { background: #061220; color: var(--ink); }
 #zoom.on { display: flex; }
 #zoom img { max-width: 100%; max-height: 100%; border: 1px solid var(--neon); box-shadow: var(--glow); }
 
-/* a newer release, offered over the cards: it hides neither the robot nor the chat */
-#update { position: fixed; bottom: 22px; right: 22px; width: min(380px, calc(100vw - 44px)); padding: 16px 18px; z-index: 50; background-color: rgb(4 12 21 / 0.97); box-shadow: 0 0 40px rgb(41 224 255 / 0.22); animation: arrive 0.25s ease-out; }
+/* a newer release, offered in the middle of the page */
+#update { position: fixed; inset: 0; margin: auto; height: fit-content; width: min(380px, calc(100vw - 44px)); padding: 16px 18px; z-index: 50; background-color: rgb(4 12 21 / 0.97); box-shadow: 0 0 40px rgb(41 224 255 / 0.22); animation: arrive 0.25s ease-out; }
 #update[hidden], .ctl[hidden] { display: none; }
 @keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
 #update .versions { color: #fff; font-size: 16px; font-weight: 700; }
@@ -212,7 +212,6 @@ optgroup, option { background: #061220; color: var(--ink); }
   #log { overflow: visible; }
   #dock { position: sticky; bottom: 0; background: var(--bg); }
   .cards { display: none; }
-  #update { top: 12px; bottom: auto; }  /* the request box is at the bottom */
 }
 </style>
 </head>
@@ -559,7 +558,7 @@ async function submit() {
 }
 
 /* a newer release: offered, then, once accepted on any page here, this tab shows it installing */
-let offered = null;  // what the corner shows, as text
+let offered = null;  // what the popup shows, as text
 let leaving = false;
 function offer(update) {
   if (leaving && !update) return location.reload();  // kstack has started again already
@@ -582,6 +581,7 @@ async function leave() {  // the page that shows the install comes up at this ad
 }
 $("updateYes").onclick = () => fetch("/update", { method: "POST" });
 $("updateNo").onclick = () => fetch("/later", { method: "POST" });
+fetch("/opened", { method: "POST" });  // every time the page is opened, not when it reconnects
 
 function connect() {
   const source = new EventSource("/events");

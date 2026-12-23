@@ -1,4 +1,4 @@
-"""Updates: once the page is open, kstack looks for a newer release and the page offers it.
+"""Updates: every time the page is opened, kstack looks for a newer release and the page offers it.
 
 Starting never waits for this: the world is up first, and GitHub is asked in the background.
 Only a copy installed from GitHub with `uv tool install` updates itself; a clone, or a
@@ -6,7 +6,7 @@ copy installed from a folder, is left alone. Nothing is downloaded without a yes
 the world ends before anything is installed, so a running world never mixes old and new code;
 updating.html says what is happening, in the same tab, which then becomes the new console.
 When the install fails, the version already here starts again. After a no, the next opening
-asks again. `kstack --auto-update off` stops the asking for good.
+of the page asks again. `kstack --auto-update off` stops the asking for good.
 """
 
 import json
