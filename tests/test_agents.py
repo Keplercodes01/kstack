@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from kbench.agents import Antigravity, ClaudeCode, Codex, Report, agent_for
+from console.agents import Antigravity, ClaudeCode, Codex, Report, agent_for
 
 URL = "http://127.0.0.1:8766/mcp"
 

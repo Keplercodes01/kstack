@@ -39,7 +39,7 @@ WORLDS = {
     "plain": "Plain",  # a flat floor with marks: standing, turning, walking
     "grab": "Grab",  # objects on a table within reach: the hands, without a walk first
     "steps": "Steps",  # a step, stairs and a ramp: balance and placing the feet
-    "primary": "Room",  # everything together; kbench's world
+    "primary": "Room",  # everything together
 }
 PREFIX = "scene/"  # scene names inside the model, so they never clash with the robot's
 

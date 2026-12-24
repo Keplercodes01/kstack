@@ -87,7 +87,7 @@ The agent reaches the robot only through an MCP server over HTTP:
 | `instructions()` | Read first. A short plain-English guide: the rules, how to work, the motion file format and the feedback |
 | `body()` | The body as reference: every link, joint, limit and motor, the hands, touch patches and camera |
 | `clock()` | The current sim time, nothing else. The agent thinks while the world runs, so the last "now" it saw is stale by the time it writes; when something must happen at an exact moment, it reads the clock right before writing |
-| `watch(on=True, camera="head", zoom=None, fingers=False, command="")` | The present: this moment and the latest picture, from the `head` camera or the `outside` one, which `zoom` (1 to 3) zooms until changed. In the console it also starts watch mode: the agent calls it the moment it has saved and ends its turn, and what it feels and sees from then on reaches it by itself, one glimpse each time its turn ends, so its brain stays on while the body moves. Saving the motion file ends the watch, and it calls `watch()` again. The benchmark and plain `serve` can't send glimpses, so there the agent keeps calling |
+| `watch(on=True, camera="head", zoom=None, fingers=False, command="")` | The present: this moment and the latest picture, from the `head` camera or the `outside` one, which `zoom` (1 to 3) zooms until changed. In the console it also starts watch mode: the agent calls it the moment it has saved and ends its turn, and what it feels and sees from then on reaches it by itself, one glimpse each time its turn ends, so its brain stays on while the body moves. Saving the motion file ends the watch, and it calls `watch()` again. Plain `serve` can't send glimpses, so there the agent keeps calling |
 
 The past is not kept for the agent, in a file or a tool: the motion file says what it is doing, and its own reasoning is its memory. The outside camera's zoom is kept by the world, for every agent watching.
 
@@ -103,7 +103,7 @@ kstack [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [-
 
 In a clone, `.venv/bin/python -m console` does the same, without making the app.
 
-The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's tools plus reading and editing files in that folder and no shell, as in the benchmark.
+The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's tools plus reading and editing files in that folder and no shell.
 
 - Pick the world, the robot, its body and its hands at the top of the page. Each change starts a new world, and the suggested requests fit the world you picked.
 - Pick the model and effort for each request. Switching keeps the conversation, unless the new model runs in another CLI: then a new conversation starts, in the same world.
@@ -136,7 +136,7 @@ Codex and Antigravity connect the same way. For Codex, add the server once with 
 { "mcpServers": { "robot": { "serverUrl": "http://127.0.0.1:8765/mcp" } } }
 ```
 
-Either way, let it edit files without asking, for the same reason. Started by hand, every CLI keeps its shell and its other tools; the console and the benchmark take those away.
+Either way, let it edit files without asking, for the same reason. Started by hand, every CLI keeps its shell and its other tools; the console takes those away.
 
 Other commands:
 
@@ -173,27 +173,6 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 | `kstack/rollout.py` | Writes a rollout as the world runs |
 | `kstack/voice.py` | The robot's voice: macOS's `say` |
 | `kstack/__main__.py` | `serve` and `play` |
-| `kbench/` | The benchmark: tasks and their checks, the agents it runs, one trial |
-
-## Benchmark
-
-kbench runs a task with a model and judges it from the sim's true state, which the agent never sees. It uses kstack as it is: the harness itself never scores.
-
-```
-.venv/bin/python -m kbench trial push_cube --model claude-opus-5-6 [--effort high] [--limit S] [--keep]
-```
-
-The model's name picks its agent, which must be installed and signed in as for the console: `claude-*` runs in Claude Code, `gpt-*` in Codex (for example `gpt-6.3-astra`), `gemini-*` in Antigravity (for example `gemini-4-hydrogen`).
-
-A trial starts a fresh world, the Room with the H2 Plus, then runs the agent (`claude -p`, `codex exec` or `agy -p`) in `~/dev/kstack-agents/kbench/`, which is emptied first. The agent gets the robot's four tools plus reading and editing files inside that folder. It gets no shell, none of your own settings for its CLI and no memory, so it works out its kinematics on the fly. One difference remains: Codex's models call every tool from inside a JavaScript sandbox (no files, no network), so a Codex agent can compute with code, where the others can't; it also has no tool to read a file, only to patch one. Antigravity shows its agent the robot's tools by name only, so the agent may also read the tools' descriptions from Antigravity's own data folder; it keeps a task list too. Its request is the task and its time limit, for example "Push the red cube onto the green square. You have until 300 s. Do not stop before the time limit." The trial ends at the time limit, or once the agent has finished and its plan has played out, and it is judged on the true state at the end.
-
-Each trial adds one line to `results/<date>.jsonl` with:
-- the outcome: passed, failed, or void (the agent broke, or the sim fell behind real time)
-- when the task was first done, and when the robot fell
-- saves and refusals, tool calls, tokens and cost
-- the commit it ran on
-
-`--keep` also saves the agent's transcript, without its pictures.
 
 ## License
 

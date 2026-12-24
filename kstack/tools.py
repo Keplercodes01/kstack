@@ -75,7 +75,7 @@ WATCH_LOOP = (
     "a word is enough, and you go on watching. When the request is done, call watch(on=False) and tell the user what "
     "you did and what you saw."
 )
-# Where the harness cannot send the agent anything (kbench, plain `serve`), it has to keep asking.
+# Where the harness cannot send the agent anything (plain `serve`), it has to keep asking.
 KEEP_ASKING = (
     "7. Keep watching while you act. Here nothing reaches you by itself: call watch() again "
     "and again, as soon as you have read a reply. "
