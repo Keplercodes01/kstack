@@ -49,7 +49,7 @@ class CodexAgent(unittest.TestCase):
             {"type": "turn.started"},
             {"type": "item.completed", "item": {"id": "i0", "type": "reasoning", "text": "bend the knees"}},
             {"type": "item.completed", "item": {
-                "id": "i1", "type": "mcp_tool_call", "server": "robot", "tool": "look", "arguments": {"since": 2.0},
+                "id": "i1", "type": "mcp_tool_call", "server": "robot", "tool": "watch", "arguments": {"since": 2.0},
                 "result": {"content": [{"type": "text", "text": "now 3.0 s."}, {"type": "image", "data": "abc", "mimeType": "image/jpeg"}]},
                 "error": None, "status": "completed"}},
             {"type": "item.completed", "item": {"id": "i2", "type": "file_change", "changes": [{"path": "/a/motion.traj", "kind": "update"}], "status": "completed"}},
@@ -61,7 +61,7 @@ class CodexAgent(unittest.TestCase):
             shown,
             [
                 {"type": "thinking", "text": "bend the knees"},
-                {"type": "tool", "id": "i1", "name": "look", "input": {"since": 2.0}},
+                {"type": "tool", "id": "i1", "name": "watch", "input": {"since": 2.0}},
                 {"type": "result", "id": "i1", "text": "now 3.0 s.", "images": ["abc"], "error": False},
                 {"type": "tool", "id": "i2.0", "name": "Edit", "input": {"file_path": "/a/motion.traj"}},
                 {"type": "text", "text": "Squatting."},
@@ -72,7 +72,7 @@ class CodexAgent(unittest.TestCase):
         self.assertEqual(report.session, "t-1")
         self.assertEqual(report.said, "Squatting.")
         self.assertEqual(report.tokens(), {"input_tokens": 10, "cached_input_tokens": 4, "output_tokens": 3})
-        self.assertEqual(report.tools, {"mcp__robot__look": 1, "apply_patch": 1})
+        self.assertEqual(report.tools, {"mcp__robot__watch": 1, "apply_patch": 1})
 
     def test_a_failed_turn_is_an_error(self):
         report = Report()
@@ -101,14 +101,14 @@ class AntigravityAgent(unittest.TestCase):
 
     def test_reading_its_output(self):
         agent, report = Antigravity("gemini-4-hydrogen"), Report()
-        look = {"name": "call_mcp_tool", "parameters": {"Arguments": {"camera": "outside"}, "ServerName": "robot", "ToolName": "look"}}
+        watched = {"name": "call_mcp_tool", "parameters": {"Arguments": {"camera": "outside"}, "ServerName": "robot", "ToolName": "watch"}}
         events = [
             {"event": "init", "conversation_id": "c-1", "init": {"model": "gemini-4-hydrogen", "tools": ["run_command"]}},
             {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 0, "state": "DONE", "step_type": "user_input"}},
             {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 1, "state": "ACTIVE", "step_type": "agent_response", "text_delta": "Look"}},
             {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 1, "state": "DONE", "step_type": "agent_response", "text_delta": "ing."}},
-            {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 2, "state": "ACTIVE", "step_type": "tool", "tool_name": "call_mcp_tool", "tool_info": look}},
-            {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 2, "state": "DONE", "step_type": "tool", "tool_name": "call_mcp_tool", "tool_info": {**look, "output": "now 3.0 s."}}},
+            {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 2, "state": "ACTIVE", "step_type": "tool", "tool_name": "call_mcp_tool", "tool_info": watched}},
+            {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 2, "state": "DONE", "step_type": "tool", "tool_name": "call_mcp_tool", "tool_info": {**watched, "output": "now 3.0 s."}}},
             {"event": "step_update", "step_update": {"conversation_id": "c-1", "step_index": 3, "state": "ERROR", "step_type": "tool", "tool_name": "write_file",
              "tool_info": {"name": "write_file", "parameters": {"Path": "/a/motion.traj"}, "error": {"type": "TOOL_ERROR", "message": "refused"}}}},
             {"event": "result", "result": {"conversation_id": "c-1", "status": "SUCCESS", "response": "Done.\n", "num_turns": 1,
@@ -119,7 +119,7 @@ class AntigravityAgent(unittest.TestCase):
             shown,
             [
                 {"type": "text", "text": "Looking."},
-                {"type": "tool", "id": "c-1.2", "name": "look", "input": {"camera": "outside"}},
+                {"type": "tool", "id": "c-1.2", "name": "watch", "input": {"camera": "outside"}},
                 {"type": "result", "id": "c-1.2", "text": "now 3.0 s.", "images": [], "error": False},
                 {"type": "tool", "id": "c-1.3", "name": "Write", "input": {"file_path": "/a/motion.traj"}},
                 {"type": "result", "id": "c-1.3", "text": "refused", "images": [], "error": True},
@@ -130,7 +130,7 @@ class AntigravityAgent(unittest.TestCase):
         self.assertEqual(report.session, "c-1")
         self.assertEqual(report.said, "Done.\n")
         self.assertEqual(report.tokens(), {"input_tokens": 6, "output_tokens": 3, "thinking_tokens": 2, "cache_read_tokens": 0})
-        self.assertEqual(report.tools, {"mcp__robot__look": 1, "write_file": 1})
+        self.assertEqual(report.tools, {"mcp__robot__watch": 1, "write_file": 1})
 
     def test_a_failed_run_is_an_error(self):
         report = Report()

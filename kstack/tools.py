@@ -2,32 +2,28 @@
 
     instructions()                 how to work: the rules, the file format, the feedback
     body()                         the body: links, joints, limits, motors, touch, camera
-    look(since, command, fingers, camera, zoom)  what happened after `since`, now, seen
-                                   through the head camera or the outside one, which zooms
-    watch(on, camera)              watch mode: what happens reaches the agent by itself, a
-                                   glimpse at a time, until it next saves the motion file
+    watch(on, camera, zoom, fingers, command)  the present, seen through the head camera or
+                                   the outside one, which zooms; then, in watch mode, what
+                                   happens reaches the agent by itself, a glimpse at a time,
+                                   until it next saves the motion file
 
 The agent moves the robot by editing `motion.traj` in its workspace with its own
 file tools; saving puts it into effect. The world never waits for the agent.
-`look` keeps no state between calls, so any number of agents can watch the same
-robot; only the outside camera's zoom is kept, by the world, for all of them. Watch mode
+The past is not kept for it: the motion file and its own reasoning are its memory. The
+outside camera's zoom is kept by the world. Watch mode
 needs a harness that can send the agent messages (the console), which
-asks for each `glimpse`; elsewhere `live` is off and the guide leaves it out. Feedback
+asks for each `glimpse`; elsewhere `live` is off and `watch` gives the present only. Feedback
 is raw, and none of it is kept on disk: nothing here compares, scores or summarises.
 """
 
-import math
 from dataclasses import dataclass
 from pathlib import Path
-
-import numpy as np
 
 from .body import CAMERA_NAME, CAMERAS, OUTSIDE_CAMERA, OUTSIDE_ZOOM
 from .rollout import Rollout
 from .spec import body_spec
-from .world import FRAME_PERIOD, KEEP_SECONDS, LOG_PERIOD, Frame, Moment, View, World, format_moments
+from .world import FRAME_PERIOD, Frame, Moment, View, World, format_moments
 
-MAX_FRAMES = 6  # head-camera frames in one reply
 MOTION_FILE = "motion.traj"
 
 GUIDE = """\
@@ -36,12 +32,17 @@ Be more instinctive. Don't overthink: move on your first good guess, watch what 
 
 Read the rest of this and follow it exactly. It is short on purpose.
 
-You control {form}. It is a physics simulation that runs in real time and never pauses: not while you think, not while you write, not while you look. There are no ready-made actions like "wave" or "pick up". You move the robot the way you would write code: you write joint angles over time into a text file, the motion file, and the robot follows it while you watch what really happens and edit what is still to come.
+You control {form}. It is a physics simulation that runs in real time and never pauses: not while you think, not while you write, not while you watch. There are no ready-made actions like "wave" or "pick up". You move the robot the way you would write code: you write joint angles over time into a text file, the motion file, and the robot follows it while you watch what really happens and edit what is still to come.
+
+You write to act, and you watch to see:
+- Saving the motion file moves your body.
+- watch() is the present: what you feel and see now.
+- The past is not kept for you. The motion file says what you are doing, and your own reasoning is your memory, as it is for a human.
 
 THE RULES
 1. Be extremely fast. Don't sit idle. Treat idle as a crime. Don't think for too long planning. You might think you're going to do it better. You're not. You're wasting time if you're thinking longer than 5-10 s. Don't waste time and sit idle. This is the central rule. Work out everything with instinct, not by literally calculating things. Internalise properly, this is the most important rule.
 2. Balance is paramount. If you lose balance in the deployment, you might fall over a kid, and we don't want that.
-3. The world never waits. Every look and clock() reply starts with "now <t> s": that is the time. Take it from your latest reply.
+3. The world never waits. Everything you feel and see starts with "now <t> s": that is the time. Go by the latest one.
 4. Saving the motion file is acting. Within about 0.2 s the robot heads for the new rows from where it is now: a row at now + 2 s means the joint starts moving at once and arrives 2 s from now.
 5. Start soon. Start every new motion with a new @ on a line of its own: it begins the moment your save lands, so none of it is lost while you think and write. Don't overplan and write extremely long sequences, and don't write extremely short ones either: write what comes next while the last part plays. Be instinctive, fix things as you move, and don't carry baggage. Never pad rows into the future to be safe. Only when something must happen at an exact moment, call clock() right before you write and give the time itself, like @ 14.2: a row that has passed by the time your save lands is skipped, and the motion heads for the next one.
 6. Edit, don't rewrite. Change the rows still to come and keep the ones that are right.
@@ -49,39 +50,40 @@ THE RULES
 8. Change course at once. When the plan is wrong, delete the rows still to come right away and write a new @ with new ones. Never wait for an old plan to play out.
 9. End every plan in a pose that is safe to hold. When the rows run out, every joint holds its last target, so running out of plan should only ever mean a pause.
 10. Nothing checks your work. Compare plan with real, and the pictures with what you expected. When they differ, work out why: a joint may have hit something, reached a limit, or be too weak for the load.
-11. You choose what you see. look(camera="head") is your own eyes, the default; look(camera="outside") is a third-person view of your whole body from the front left and above. look(camera="outside", zoom=2) zooms the outside view in, from 1 to 3, and it stays until you change it. Each look shows one camera; switch whenever you like. To see something more closely with your own eyes, move your body accordingly, because your eyes have no zoom. In your own eyes a hand that covers an object may be in front of it or above it: when unsure where something is, look from outside, or {move} and look again.
+11. You choose what you see. watch(camera="head") is your own eyes, the default; watch(camera="outside") is a third-person view of your whole body from the front left and above. watch(camera="outside", zoom=2) zooms the outside view in, from 1 to 3, and it stays until you change it. You see through one camera at a time; switch whenever you like. To see something more closely with your own eyes, move your body accordingly, because your eyes have no zoom. In your own eyes a hand that covers an object may be in front of it or above it: when unsure where something is, watch from outside, or {move} and see it from there.
 12. Never give up. You have no choice but to try: when something goes wrong, recover and try again.
 13. Move from the instant you receive the message. Don't wait around for the perfect time. A human does something while planning instead of freezing; so do you.
 14. Stay around. When someone asks you to do something for a long time, don't just write the end message and wait around. Keep at it like a true persistent agent, not a cut-off agent that just predicts and goes offline.
 
 HOW TO WORK
-1. Call look() to see where your body is and, through your eyes or from outside, what is around you. Nothing tells you where things are; you find out by looking.
-2. Move right away, before you read or plan anything more: {first}. The look you just took lists your joints by name with their angles, which is enough for it. While it plays, call body() once. It describes your body: every link, joint axis and limit, the motors, the touch patches and the camera. Look things up in it when you need them.
+1. Call watch() to see where your body is and, through your eyes or from outside, what is around you. Nothing tells you where things are; you find out by watching.
+2. Move right away, before you read or plan anything more: {first}. It listed your joints by name with their angles, which is enough for it. While it plays, call body() once. It describes your body: every link, joint axis and limit, the motors, the touch patches and the camera. Look things up in it when you need them.
 {stance}{plan}. Plan the whole task roughly in your head, then write it into the motion file a part at a time, each starting with a new @, and save. Rough is fine: you will correct it as it plays.
 {watch}. {loop}
 
 The exact rules for the file and the feedback follow."""
 
-KEEP_LOOKING = (
-    "7. Keep looking. Call look(since=<latest now>) as soon as you have read a reply. Never wait or sleep for a "
-    "motion to finish; you can only correct what you see."
-)
-LOOK_LOOP = (
-    "Look, compare, write what comes next, and again, until the angles and pictures show that the request is done. "
-    "Then tell the user what you did and what you saw."
-)
 KEEP_WATCHING = (
-    "7. Watch while you act. The moment you are done writing, get into watch mode: call watch() and end your turn. "
-    "You don't have to call look to see what is going on: what you feel and see then reaches you by itself, again "
-    "and again, as it does for a human who watches while acting. If something goes wrong, instantly switch to "
-    "writing: edit the motion file right away. Saving ends that watch, so call watch() again the moment you have saved. "
-    "Never wait or sleep for a motion to finish."
+    "7. Watch while you act. The moment you have saved, call watch() and end your turn. What you feel and see then "
+    "reaches you by itself, again and again, as it does for a human who watches while acting; we don't turn our brain "
+    "off once the body moves. If something goes wrong, instantly switch to writing: edit the motion file right away. "
+    "Saving ends that watch, so call watch() again the moment you have saved. Never wait or sleep for a motion to finish."
 )
 WATCH_LOOP = (
-    "Write, watch, write what comes next, and again, until the angles and pictures show that the request is done. "
-    "Ending your turn in watch mode is not going offline: the next glimpse wakes you. When there is nothing to change, "
+    "Write, watch, write what comes next, and again, until what you feel and see shows that the request is done. "
+    "Ending your turn after watch() is not going offline: what happens next wakes you. When there is nothing to change, "
     "a word is enough, and you go on watching. When the request is done, call watch(on=False) and tell the user what "
     "you did and what you saw."
+)
+# Where the harness cannot send the agent anything (kbench, plain `serve`), it has to keep asking.
+KEEP_ASKING = (
+    "7. Keep watching while you act. Here nothing reaches you by itself: call watch() again "
+    "and again, as soon as you have read a reply. "
+    "Never wait or sleep for a motion to finish; you can only correct what you see."
+)
+ASK_LOOP = (
+    "Write, watch, write what comes next, and again, until what you feel and see shows that the request is done. "
+    "Then tell the user what you did and what you saw."
 )
 
 UPPER_FORM = "the upper body of a humanoid robot: a waist, {neck}two arms and two {hands}"
@@ -100,9 +102,9 @@ A new motion:
     @
     +0.8 right_shoulder_pitch -90
     +0.5 right_elbow 45
-- A @ alone on its line starts a motion as soon as it can: right after the rows before it, or the moment your save lands if those have passed. The world fills in the time, never in your file, and your next look says it: "@ is 15.3 s".
+- A @ alone on its line starts a motion as soon as it can: right after the rows before it, or the moment your save lands if those have passed. The world fills in the time, never in your file, and you are told it as you watch: "@ is 15.3 s".
 - + counts from the row before it: here the shoulder arrives 0.8 s after the start and the elbow 0.5 s after that.
-- @ <seconds> is absolute sim time, the same clock as the feedback. Rows go in increasing order of time. The current sim time is at the top of every look reply.
+- @ <seconds> is absolute sim time, the same clock as the feedback. Rows go in increasing order of time. The current sim time is at the top of everything you feel and see.
 - A @ that has begun keeps its time when you save again, as long as the row right after it is unchanged, so you can edit the rest of the motion while it plays. To do something again, or to go on after your rows have run out, add a new @ at the end; + rows added to a motion that is over have passed already.
 - Angles are absolute targets in degrees. List only the joints that change; every other joint holds its last target.
 - Each joint's motor also takes <joint>.stiffness (Nm/deg), <joint>.damping (Nm*s/deg) and <joint>.torque (Nm), for example: @ 12.0 right_elbow.stiffness 0.5 right_elbow.torque 3. They follow the same rules as angles: absolute values, held until changed, changing in a straight line between rows. MOTORS in body() says what they do and their ranges.
@@ -111,29 +113,26 @@ A new motion:
 - Edit the file; do not write it again from scratch. Change the rows still to come and keep the ones that are right. Before you add a row, check each joint's previous row, since that is where its move starts.
 - Rows whose time has passed have no effect: you may leave them or delete them. If a row passes while you are still writing, the motion goes on from where it is commanded now to the next row still to come.
 - Plan as far ahead as the task needs; there is no limit.
-- Every save is checked against the stiffness and damping ranges in MOTORS. If a row fails, the file is not put into effect, the previous plan keeps playing, and your next look names the row and the reason.
+- Every save is checked against the stiffness and damping ranges in MOTORS. If a row fails, the file is not put into effect, the previous plan keeps playing, and you are told the row and the reason as you watch.
 
 FEEDBACK
-look(since=<t>) returns everything that happened after sim time t; look() with no time returns only the current moment. Feedback is written like the motion file, with two lines for each 0.1 s:
+What you feel and see is written like the motion file, with two lines for each 0.1 s:
     @ 12.1 plan right_elbow 30.0
     @ 12.1 real right_elbow 29.6 touch_right_index_tip 1.2 shear_right_index_tip 0.4
-plan is the angle the joint's motor was aiming for at that moment, read off your file between its rows. real is where the joint really was. A joint is listed on both lines whenever either value changed since the moment before, so the two always line up; anything not listed is as it was the last time it was listed. The first moment of every reply lists everything. A moment where nothing changed has no lines. {senses}
+plan is the angle the joint's motor was aiming for at that moment, read off your file between its rows. real is where the joint really was. A joint is listed on both lines whenever either value changed since the moment before, so the two always line up; anything not listed is as it was the last time it was listed. The first moment of every reply to a call lists everything. A moment where nothing changed has no lines. {senses}
 Lines starting with '#' say what became of a saved motion file (in effect, or refused and why) and what you said aloud, when you began saying it.
 Nothing is compared or interpreted for you.
-Both cameras take a picture every {frame_s:g} s: "head" is what your eyes see, "outside" the third-person view. A reply carries up to {frames} pictures from the camera you chose, spread evenly over its span and ending with the latest; both are kept, so you can switch and still see the past from either. Each outside picture says the zoom it was taken at; a new zoom shows from the next picture.
-{fingers}look reaches back {keep_min:g} minutes.
-{glimpses}
+Both cameras take a picture every {frame_s:g} s: "head" is what your eyes see, "outside" the third-person view. watch() shows the latest from the camera you chose. Each outside picture says the zoom it was taken at; a new zoom shows from the next picture.
+{fingers}{glimpses}
 CONVERSATIONS
 The world keeps running between the user's requests: the body's pose, the clock and the motion file all carry on. There is no reset.
-When you start on a new request from the user, pass it word for word as `command` on your first look for it.
+When you start on a new request from the user, pass it word for word as `command` on your first watch() for it.
 Do not save memory notes, lessons or anything else about this robot for later sessions, in your memory or anywhere else. Every session starts from these instructions alone."""
 
 GLIMPSES = (
-    'In watch mode the same feedback comes to you as messages, without a call. Each starts with "now <t> s", covers '
-    "everything since the one before it, lists only what changed (the first lists everything), and carries the latest "
-    'picture from the camera you chose: watch(camera="head") or watch(camera="outside"). It starts when you call '
-    "watch() and ends when you save the motion file or call watch(on=False). These messages come from your body, not "
-    "from the user.\n"
+    "After watch(), what happens from then on comes to you as messages, without a call. They come from your body, not "
+    "from the user. Each covers everything since the one before it, lists only what changed, and ends with the latest "
+    "picture from the camera you chose. They come until you save the motion file or call watch(on=False).\n"
 )
 
 SLIDES = (
@@ -190,7 +189,8 @@ class Watch:
     camera: str
     since: float  # sim time the next glimpse starts from
     saved: tuple[int, int] | None  # the motion file as it was when the spell began
-    previous: Moment | None = None  # the last moment shown, which the next glimpse carries on from
+    joints: list[int] | None  # which joints it shows; all if None
+    previous: Moment  # the last moment shown, which the next glimpse carries on from
 
 
 def fresh_workspace(workspace: Path) -> None:
@@ -225,8 +225,6 @@ class Tools:
             slides=SLIDES if any(joint.slides for joint in body.joints) else "",
             fingers=FINGERS if body.hand.fingers else "",
             frame_s=FRAME_PERIOD,
-            frames=MAX_FRAMES,
-            keep_min=KEEP_SECONDS / 60,
             glimpses=GLIMPSES if self.live else "",
         )
         guide = GUIDE.format(
@@ -236,8 +234,8 @@ class Tools:
             stance=STANCE if body.full else "",
             plan=4 if body.full else 3,
             watch=5 if body.full else 4,
-            keep=KEEP_WATCHING if self.live else KEEP_LOOKING,
-            loop=WATCH_LOOP if self.live else LOOK_LOOP,
+            keep=KEEP_WATCHING if self.live else KEEP_ASKING,
+            loop=WATCH_LOOP if self.live else ASK_LOOP,
         )
         return "\n\n".join([guide, rules])
 
@@ -245,67 +243,38 @@ class Tools:
         """The sim time, nothing else: to time the rows by, right before writing them."""
         return f"now {self.world.time:.1f} s."
 
-    def look(
+    def watch(
         self,
-        since: float | None = None,
-        command: str = "",
-        fingers: bool = False,
+        on: bool = True,
         camera: str = CAMERA_NAME,
         zoom: float | None = None,
+        fingers: bool = False,
+        command: str = "",
     ) -> Reply:
+        """The present: this moment and the latest picture. Where the harness can send glimpses,
+        what happens from here on then comes with `glimpse`, until the next save or `on=False`."""
         _check_camera(camera)
         if zoom is not None:
-            if camera != OUTSIDE_CAMERA:
-                raise Refused(
-                    "only the outside camera zooms: your eyes have no zoom, so to see something more closely, "
-                    "move your body accordingly"
-                )
-            try:
-                zoom = float(zoom)
-            except (TypeError, ValueError):
-                raise Refused(f"zoom must be a number, got {zoom!r}") from None
-            low, high = OUTSIDE_ZOOM
-            if not low <= zoom <= high:  # a NaN fails this too
-                raise Refused(f"zoom must be from {low:g} to {high:g}, got {zoom:g}")
-        if since is not None:
-            try:
-                since = float(since)
-            except (TypeError, ValueError):
-                raise Refused(f"since must be a sim time in seconds, got {since!r}") from None
-            if not math.isfinite(since):
-                raise Refused(f"since must be a finite sim time, got {since}")
-        view = self.world.view(since)
+            zoom = _check_zoom(zoom, camera)
+        if not on:
+            self.watching = None
+            return [f"now {self.world.time:.1f} s. No longer watching."]
+        saved = self._saved()  # before the view: a save after it ends the watch
+        view = self.world.view(None)
         if zoom is not None:
             self.world.zoom_outside(zoom)
         if self.rollout:
             self.rollout.note_command(command, view.now)
-
-        lines = _heading(view)
-        if since is not None and since < view.oldest - LOG_PERIOD / 2:
-            lines.insert(1, f"Memory reaches back only to {view.oldest:.1f} s; that is where this starts.")
         joints = None if fingers else self._body_joints
-        body = self._rows(view.moments, view.notes, joints)
-        text = "\n".join(lines) + ("\n" + body if body else "")
-
-        reply: Reply = [text]
-        for frame in _spread([f for f in view.frames if f.camera == camera], MAX_FRAMES):
-            reply += _picture(frame)
-        return reply
-
-    def watch(self, on: bool = True, camera: str = CAMERA_NAME) -> str:
-        """Get into watch mode, or out of it. What happens then is asked for with `glimpse`."""
-        if not self.live:
-            raise Refused("there is no watch mode here: use look")
-        _check_camera(camera)
-        now = self.world.time
-        if not on:
-            self.watching = None
-            return f"now {now:.1f} s. No longer watching."
-        self.watching = Watch(camera, now, self._saved())
+        lines = _heading(view)
         note = self.world.file_note()
-        return f"now {now:.1f} s. Watching through the {camera} camera: end your turn, and what happens reaches you." + (
-            f"\n# {note.time:.1f} {note.text}" if note else ""
-        )
+        if note:
+            lines.append(f"# {note.time:.1f} {note.text}")
+        lines.append(self._rows(view.moments, [], joints))
+        if self.live:
+            self.watching = Watch(camera, view.now, saved, joints, view.moments[-1])
+        frame = next(f for f in view.frames if f.camera == camera)
+        return ["\n".join(lines), *_picture(frame)]
 
     def glimpse(self) -> Reply | None:
         """What happened since the last glimpse, with the latest picture. None when the agent is
@@ -320,7 +289,7 @@ class Tools:
         frame = [f for f in view.frames if f.camera == watch.camera][-1]
         if frame.time <= watch.since or not view.moments:
             return None
-        body = self._rows(view.moments, view.notes, self._body_joints, watch.previous)
+        body = self._rows(view.moments, view.notes, watch.joints, watch.previous)
         watch.since, watch.previous = view.now, view.moments[-1]
         return ["\n".join(_heading(view)) + ("\n" + body if body else ""), *_picture(frame)]
 
@@ -358,6 +327,22 @@ def _check_camera(camera: str) -> None:
         raise Refused(f"camera must be one of {', '.join(CAMERAS)}, got {camera!r}")
 
 
+def _check_zoom(zoom: float, camera: str) -> float:
+    if camera != OUTSIDE_CAMERA:
+        raise Refused(
+            "only the outside camera zooms: your eyes have no zoom, so to see something more closely, "
+            "move your body accordingly"
+        )
+    try:
+        zoom = float(zoom)
+    except (TypeError, ValueError):
+        raise Refused(f"zoom must be a number, got {zoom!r}") from None
+    low, high = OUTSIDE_ZOOM
+    if not low <= zoom <= high:  # a NaN fails this too
+        raise Refused(f"zoom must be from {low:g} to {high:g}, got {zoom:g}")
+    return zoom
+
+
 def _heading(view: View) -> list[str]:
     if view.plan_end is None:
         ahead = "No rows still to come: every joint holds its last target."
@@ -369,11 +354,3 @@ def _heading(view: View) -> list[str]:
 def _picture(frame: Frame) -> Reply:
     zoomed = f", zoom {frame.zoom:g}" if frame.camera == OUTSIDE_CAMERA else ""
     return [f"{frame.camera} camera at t={frame.time:.2f} s{zoomed}", Jpeg(frame.jpeg)]
-
-
-def _spread(frames: list[Frame], limit: int) -> list[Frame]:
-    """At most `limit` frames, evenly spread in order, always ending on the latest."""
-    if len(frames) <= limit:
-        return frames
-    picks = np.linspace(0, len(frames) - 1, limit).round().astype(int)
-    return [frames[i] for i in picks]

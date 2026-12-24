@@ -110,7 +110,7 @@ class Robot:
         self.assertEqual("move your head" in guide, body.has_neck)
         self.assertEqual("in mm" in guide, any(j.slides for j in body.joints))
         self.assertEqual("fingers=true" in guide, bool(body.hand.fingers))
-        reply = tools.look()[0]
+        reply = tools.watch()[0]
         for name in (*GRAVITY_NAMES, "touch_left_palm", "touch_head", "pelvis_height"):
             self.assertIn(f" {name} ", reply)
 

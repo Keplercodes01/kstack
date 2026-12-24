@@ -30,7 +30,7 @@ class TranslateTest(unittest.TestCase):
                     {"type": "thinking", "thinking": "", "signature": "x"},  # hidden thinking shows nothing
                     {"type": "thinking", "thinking": "bend the knees"},
                     {"type": "text", "text": "Squatting."},
-                    {"type": "tool_use", "id": "t1", "name": "mcp__robot__look", "input": {"since": 2.0}},
+                    {"type": "tool_use", "id": "t1", "name": "mcp__robot__watch", "input": {"since": 2.0}},
                 ]
             },
         }
@@ -39,7 +39,7 @@ class TranslateTest(unittest.TestCase):
             [
                 {"type": "thinking", "text": "bend the knees"},
                 {"type": "text", "text": "Squatting."},
-                {"type": "tool", "id": "t1", "name": "look", "input": {"since": 2.0}},
+                {"type": "tool", "id": "t1", "name": "watch", "input": {"since": 2.0}},
             ],
         )
 
@@ -193,9 +193,9 @@ for line in sys.stdin:
         if text == "wait":
             assert json.loads(sys.stdin.readline())["method"] == "session/cancel"
         elif text == "tool":
-            text = ask("call_mcp_tool", {"ServerName": "robot_1", "ToolName": "look"}) + ask("run_command", {"Command": "ls"})
+            text = ask("call_mcp_tool", {"ServerName": "robot_1", "ToolName": "watch"}) + ask("run_command", {"Command": "ls"})
             say("tool_call_update", toolCallId="t", name="call_mcp_tool", status="completed",
-                rawInput={"ServerName": "robot_1", "ToolName": "look", "Arguments": {"camera": "head"}},
+                rawInput={"ServerName": "robot_1", "ToolName": "watch", "Arguments": {"camera": "head"}},
                 content=[{"content": {"type": "text", "text": "now 1.0 s."}}])
         said = "|".join([text, *(seen or ["no picture"]), how, set_to["thought_level"]])
         for part in (said[:3], said[3:]): say("agent_message_chunk", content={"type": "text", "text": part})

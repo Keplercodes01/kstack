@@ -128,8 +128,8 @@ def play(motion_file: Path, scene_file: Path | None, robot: str, hands: str | No
     except motion.MotionError as error:
         print(f"refused: {error}", file=sys.stderr)
         return 1
-    world = World(body, motion_file, scene.bodies, voice=None if headless else voice())
     end = (rows[-1].time if rows else 0.0) + PLAY_SETTLE_SECONDS
+    world = World(body, motion_file, scene.bodies, voice=None if headless else voice(), keep=end + 1)  # it is all printed at the end
     if headless:
         world.advance(end)
     else:

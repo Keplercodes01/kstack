@@ -47,7 +47,7 @@ kstack starts right away and looks for a newer release every time you open the p
   | `g1`: Unitree G1, 1.3 m, no neck | `dex3`: Dex3, three fingers; `dex1`: Dex1 gripper; `rigid`: no moving fingers | 43, 33, 29 |
 
   The maker's URDF is loaded untouched and edited in memory. Each joint gets a motor: torque = stiffness × (target − angle) − damping × speed + torque, capped at what a real electric motor can give at that speed (the rated torque at rest, none at the URDF's top speed). `--body upper` (the default) pins the pelvis and freezes the legs; `--body full` stands on its own and can fall. Nothing outside `kstack/robots.py` knows which robot it is, so adding one means putting its files in `models/` and describing it there: its key links, its face and its hands.
-- **The world never stops.** It runs in real time at 1× from the moment it starts, while the agent thinks, writes and looks. A real robot doesn't pause for its brain, so this one doesn't either.
+- **The world never stops.** It runs in real time at 1× from the moment it starts, while the agent thinks, writes and watches. A real robot doesn't pause for its brain, so this one doesn't either.
 - **The motion file.** The agent edits `motion.traj` with its normal file tools. Saving puts it into effect within about 0.2 s, while the robot moves:
 
   ```
@@ -59,10 +59,10 @@ kstack starts right away and looks for a newer release every time you open the p
   ```
 
   Absolute times in seconds, or `+` seconds after the row before. A bare `@` starts a motion as soon as it can: right after the rows before it, or the moment the save lands if those have passed. Only the channels that change are listed, with straight lines between rows. A joint's name sets its target angle in degrees; `.stiffness`, `.damping` and `.torque` drive its motor. `say "<words>"` speaks them aloud when the row's time comes, in macOS's Daniel voice (the console's VOICE dropdown picks another English voice, or Off), and the agent's feedback notes what it said. Rows whose time has passed are skipped. Nothing is refused that a body would handle itself: a fast move is made as fast as the motors allow, the motor's aim stops at a joint's limit, as a real robot's controller does, and a motor's output is clipped to its rated torque. Only stiffness and damping are checked, against the range known to be stable; a file outside it is not taken, and the previous plan keeps playing.
-- **Time and the agent's turn.** The agent looks, thinks, then writes, and only then does its save land:
+- **Time and the agent's turn.** The agent watches, thinks, then writes, and only then does its save land:
 
   ```
-  look ──► think ──► write ──► save lands, @ is filled in, robot moves
+  watch ──► think ──► write ──► save lands, @ is filled in, robot moves
   ```
 
   Thinking and writing can take 5–30 s, and the agent can't know how long beforehand. So it starts a new motion with a bare `@`, the world fills in the time when the save lands, and no row is lost. The file itself is never touched; a note in the feedback says `@ is 15.3 s`, so everything still shares one clock. Once begun, a `@` keeps its time through later saves for as long as the row after it is unchanged. When a moment matters, the agent reads `clock()` and gives the time itself; a row that has passed by the time its save lands is skipped. Rows it doesn't change keep their times, so an edit never interrupts the motion still playing.
@@ -74,9 +74,9 @@ kstack starts right away and looks for a newer release every time you open the p
   ```
 
   Nothing is compared, flagged or scored for the agent. It reads the gap between plan and real, and the pictures, and works out what went wrong itself.
-- **Senses.** The agent sees through two cameras: one in the face, at eye height, which turns with the neck (or, on a robot without one, the waist), and an outside third-person camera that follows the robot from the front left and above, so it can see its whole body in the world. It picks one per look and switches as it likes, and can zoom the outside camera in (1× to 3×) until it changes it again. The head camera has no zoom: to see something more closely, it moves its body. It knows its body from a plain-text description: every link, joint axis, limit, mass and motor.
+- **Senses.** The agent sees through two cameras: one in the face, at eye height, which turns with the neck (or, on a robot without one, the waist), and an outside third-person camera that follows the robot from the front left and above, so it can see its whole body in the world. It picks one at a time and switches as it likes, and can zoom the outside camera in (1× to 3×) until it changes it again. The head camera has no zoom: to see something more closely, it moves its body. It knows its body from a plain-text description: every link, joint axis, limit, mass and motor.
 
-The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to move the moment it is asked, to start every new motion with a bare `@`, writing neither extremely long sequences nor extremely short ones, rather than padding the plan into the future, to change course at once instead of waiting out an old plan, to keep looking instead of sleeping, to end every plan in a pose that is safe to hold, to stay with a long task instead of signing off, and never to give up: it has no choice but to try.
+The agent's job is to predict the whole task roughly, then keep editing the rows still to come as feedback arrives. Its guide asks it to move the moment it is asked, to start every new motion with a bare `@`, writing neither extremely long sequences nor extremely short ones, rather than padding the plan into the future, to change course at once instead of waiting out an old plan, to keep watching instead of sleeping, to end every plan in a pose that is safe to hold, to stay with a long task instead of signing off, and never to give up: it has no choice but to try.
 
 ## Tools
 
@@ -86,11 +86,10 @@ The agent reaches the robot only through an MCP server over HTTP:
 |---|---|
 | `instructions()` | Read first. A short plain-English guide: the rules, how to work, the motion file format and the feedback |
 | `body()` | The body as reference: every link, joint, limit and motor, the hands, touch patches and camera |
-| `clock()` | The current sim time, nothing else. The agent thinks while the world runs, so the "now" of its last look is stale by the time it writes; when something must happen at an exact moment, it reads the clock right before writing |
-| `look(since=None, command="", fingers=False, camera="head", zoom=None)` | Everything that happened after sim time `since`, or only the current moment without it. Returns at once with plan and real lines, touch, notes on saved files and up to 6 frames from the chosen camera, `head` or `outside`. `zoom` (1 to 3) zooms the outside camera from its next frame until changed |
-| `watch(on=True, camera="head")` | Watch mode, in the console. The agent calls it once it is done writing and ends its turn; plan and real lines, touch and the latest picture then reach it by themselves, one glimpse each time its turn ends, so its brain stays on while the body moves. Saving the motion file ends the watch, and it calls `watch()` again |
+| `clock()` | The current sim time, nothing else. The agent thinks while the world runs, so the last "now" it saw is stale by the time it writes; when something must happen at an exact moment, it reads the clock right before writing |
+| `watch(on=True, camera="head", zoom=None, fingers=False, command="")` | The present: this moment and the latest picture, from the `head` camera or the `outside` one, which `zoom` (1 to 3) zooms until changed. In the console it also starts watch mode: the agent calls it the moment it has saved and ends its turn, and what it feels and sees from then on reaches it by itself, one glimpse each time its turn ends, so its brain stays on while the body moves. Saving the motion file ends the watch, and it calls `watch()` again. The benchmark and plain `serve` can't send glimpses, so there the agent keeps calling |
 
-`look` keeps no state between calls, so any number of agents can watch one robot; the outside camera's zoom is the one exception, kept by the world for all of them.
+The past is not kept for the agent, in a file or a tool: the motion file says what it is doing, and its own reasoning is its memory. The outside camera's zoom is kept by the world, for every agent watching.
 
 ## Console
 
@@ -108,7 +107,7 @@ The world starts at once and never pauses. Each request goes to the same agent c
 
 - Pick the world, the robot, its body and its hands at the top of the page. Each change starts a new world, and the suggested requests fit the world you picked.
 - Pick the model and effort for each request. Switching keeps the conversation, unless the new model runs in another CLI: then a new conversation starts, in the same world.
-- The page shows a camera that follows the robot, next to what the agent says, thinks and does: its looks with the pictures it saw, and its edits to the motion file. The − and + buttons on the picture zoom that camera; they change nothing the agent sees.
+- The page shows a camera that follows the robot, next to what the agent says, thinks and does: what it watched, with the pictures it saw, and its edits to the motion file. The − and + buttons on the picture zoom that camera; they change nothing the agent sees.
 - Stop interrupts the agent; the world runs on. New world is the only reset. Ctrl-C in the terminal quits.
 - `--host 0.0.0.0` lets others on your network open the page. Anyone who can open it can also send requests, on your login. Open it by this computer's address or name: requests from other websites are refused.
 

@@ -25,7 +25,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ROBOT_TOOLS = ("instructions", "body", "look", "clock")
+ROBOT_TOOLS = ("instructions", "body", "watch", "clock")
 # A Claude Code session sets CLAUDE* variables for the programs it starts. When
 # kbench itself runs inside one, they must not reach the agent, which is a
 # session of its own. Only those saying where Claude Code keeps its login stay.
@@ -80,13 +80,12 @@ class ClaudeCode:
         go on as `resume` with another model or effort."""
         robot = {"mcpServers": {"robot": {"type": "http", "url": url}}}
         start = ["claude", "-p", prompt] if prompt is not None else ["claude", "-p", "--input-format", "stream-json", "--replay-user-messages"]
-        tools = ROBOT_TOOLS if prompt is not None else (*ROBOT_TOOLS, "watch")
         command = [
             *start,
             "--model", self.model,
             "--mcp-config", json.dumps(robot), "--strict-mcp-config",
             "--tools", "Read,Edit,Write",  # no shell
-            "--allowedTools", ",".join(f"mcp__robot__{tool}" for tool in tools),
+            "--allowedTools", ",".join(f"mcp__robot__{tool}" for tool in ROBOT_TOOLS),
             "--permission-mode", "acceptEdits",  # edits in its own folder go through, anything outside is refused
             "--setting-sources", "project,local",  # not the user's own settings
             # nothing carries over between trials; thinking comes as readable summaries, not blanks

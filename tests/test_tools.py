@@ -1,6 +1,7 @@
 """Run with: .venv/bin/python -m unittest discover tests"""
 
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -58,12 +59,16 @@ class Instructions(ToolsTest):
         self.assertLess(rules, 1500)  # within the first lines, before anything else
         for rule in (
             "1. Be extremely fast. Don't sit idle.", "Internalise properly, this is the most important rule.", "2. Balance is paramount", "The world never waits", "Saving the motion file is acting", "5. Start soon. Start every new motion with a new @",
-            "Edit, don't rewrite", "Keep looking", "Change course at once",
+            "Edit, don't rewrite", "7. Keep watching while you act", "Change course at once",
             "safe to hold", "10. Nothing checks your work",
             "You choose what you see", "12. Never give up", "13. Move from the instant you receive the message",
             "14. Stay around",
         ):
             self.assertIn(rule, text)
+        for live in (False, True):
+            self.tools.live = live
+            self.assertNotIn("recall", self.tools.instructions())
+            self.assertIsNone(re.search(r"\blook(s|ing)?\b(?! things up)", self.tools.instructions(), re.I))  # no such tool
         self.assertNotIn("Cover your thinking", text)
         self.assertNotIn("where(", text)
         self.assertNotIn("delay", text)  # the clock gives the time; nothing to work out
@@ -91,80 +96,68 @@ class Clock(ToolsTest):
         self.assertEqual(self.tools.clock(), "now 1.3 s.")
 
 
-class Look(ToolsTest):
-    def test_look_now_shows_the_current_moment_and_one_frame(self):
-        reply = self.tools.look()
+class Watching(ToolsTest):
+    def test_notes_stand_in_place_between_the_moments(self):
+        self.tools.live = True
+        self.tools.watch()
+        self.motion.write_text("@ 2.0 right_elbow 40\n")
+        self.tools.watch()  # right after the save
+        self.world.advance(1.0)
+        reply = self.tools.glimpse()
+        text = text_of(reply)
+        self.assertTrue(text.startswith("now 1.0 s.\nThe motion file has rows up to 2 s still to come."))
+        lines = text.splitlines()
+        note = lines.index("# 0.2 motion file in effect, rows up to 2 s")
+        self.assertIn("right_elbow", lines[note + 1])  # the elbow starts moving right after
+        self.assertEqual(frames_in(reply), ["head camera at t=1.00 s"])  # the latest only
+
+    def test_the_agent_chooses_the_camera(self):
+        self.world.advance(1.0)
+        outside, head = self.tools.watch(camera="outside"), self.tools.watch()
+        self.assertEqual(outside[1], "outside camera at t=1.00 s, zoom 1")
+        self.assertEqual(head[1], "head camera at t=1.00 s")
+        self.assertNotEqual(outside[2].data, head[2].data)
+        with self.assertRaises(Refused):
+            self.tools.watch(camera="tail")
+
+    def test_the_outside_camera_zooms_until_changed(self):
+        self.world.advance(0.5)
+        wide = self.tools.watch(camera="outside", zoom=2.5)
+        self.assertEqual(wide[1], "outside camera at t=0.50 s, zoom 1")  # a new zoom shows from the next frame
+        self.world.advance(0.5)
+        near = self.tools.watch(camera="outside")
+        self.assertEqual(near[1], "outside camera at t=1.00 s, zoom 2.5")
+        self.assertNotEqual(near[2].data, wide[2].data)
+        self.tools.watch(camera="outside", zoom=1)
+        self.world.advance(0.25)
+        self.assertEqual(self.tools.watch(camera="outside")[1], "outside camera at t=1.25 s, zoom 1")
+        self.rollout.flush()
+        self.assertIn("outside camera zoom 2.5", (self.rollout.dir / "motion.log").read_text())
+
+    def test_watch_shows_the_current_moment_and_one_frame(self):
+        reply = self.tools.watch()
         text = text_of(reply)
         self.assertTrue(text.startswith("now 0.0 s.\nNo rows still to come"))
         self.assertEqual([row[:2] for row in rows(text)], [["0.0", "plan"], ["0.0", "real"]])
         self.assertIn("touch_right_index_tip", names_in(text))
         self.assertIn("shear_right_index_tip", names_in(text))
         self.assertNotIn("right_index_PIP", names_in(text))  # fingers are left out
-        self.assertIn("right_index_PIP", names_in(text_of(self.tools.look(fingers=True))))
+        self.assertIn("right_index_PIP", names_in(text_of(self.tools.watch(fingers=True))))
         self.assertEqual(frames_in(reply), ["head camera at t=0.00 s"])
         self.assertNotIn("outside camera at t=0.00 s", reply)  # one camera at a time
         self.assertIsInstance(reply[2], Jpeg)
-        self.assertEqual(self.world.time, 0.0)  # looking does not move anything
-
-    def test_look_since_shows_everything_after_with_notes_in_place(self):
-        self.motion.write_text("@ 2.0 right_elbow 40\n")
-        self.world.advance(1.0)
-        reply = self.tools.look(since=0.0)
-        text = text_of(reply)
-        self.assertTrue(text.startswith("now 1.0 s.\nThe motion file has rows up to 2 s still to come."))
-        lines = text.splitlines()
-        note = lines.index("# 0.2 motion file in effect, rows up to 2 s")
-        self.assertEqual(lines[note - 1].split()[:3], ["@", "0.1", "real"])
-        self.assertEqual(lines[2].split()[1:3], ["0.1", "plan"])
-        self.assertIn("right_elbow", lines[note + 1])  # the elbow starts moving right after
-        self.assertEqual(frames_in(reply), [f"head camera at t={t} s" for t in ("0.25", "0.50", "0.75", "1.00")])
-
-    def test_a_long_span_carries_six_frames_ending_on_the_latest(self):
-        self.world.advance(5.0)
-        frames = frames_in(self.tools.look(since=0.0))
-        self.assertEqual(len(frames), 6)
-        self.assertEqual(frames[-1], "head camera at t=5.00 s")
-
-    def test_the_agent_chooses_the_camera(self):
-        self.world.advance(2.0)
-        outside = self.tools.look(since=0.0, camera="outside")
-        captions = [p for p in outside if isinstance(p, str) and "camera at" in p]
-        self.assertEqual(captions, [f"outside camera at t={t} s, zoom 1" for t in ("0.25", "0.50", "1.00", "1.25", "1.75", "2.00")])
-        head = self.tools.look(since=0.0)
-        self.assertNotEqual(outside[2].data, head[2].data)
-        with self.assertRaises(Refused):
-            self.tools.look(camera="tail")
-
-    def test_the_outside_camera_zooms_until_changed(self):
-        self.world.advance(0.5)
-        wide = self.tools.look(camera="outside", zoom=2.5)
-        self.assertEqual(wide[1], "outside camera at t=0.50 s, zoom 1")  # a new zoom shows from the next frame
-        self.world.advance(0.5)
-        reply = self.tools.look(since=0.5, camera="outside")
-        captions = [p for p in reply if isinstance(p, str) and "camera at" in p]
-        self.assertEqual(captions, ["outside camera at t=0.75 s, zoom 2.5", "outside camera at t=1.00 s, zoom 2.5"])
-        self.assertNotEqual(reply[-1].data, wide[2].data)
-        self.tools.look(camera="outside", zoom=1)
-        self.world.advance(0.25)
-        self.assertEqual(self.tools.look(camera="outside")[1], "outside camera at t=1.25 s, zoom 1")
-        self.rollout.flush()
-        self.assertIn("outside camera zoom 2.5", (self.rollout.dir / "motion.log").read_text())
+        self.assertEqual(self.world.time, 0.0)  # watching does not move anything
 
     def test_zoom_is_refused_for_the_eyes_and_outside_its_range(self):
         for camera, zoom in (("head", 2), ("outside", 0.5), ("outside", 3.5), ("outside", float("nan")), ("outside", "near")):
             with self.assertRaises(Refused):
-                self.tools.look(camera=camera, zoom=zoom)
+                self.tools.watch(camera=camera, zoom=zoom)
         self.assertEqual(self.world.outside_zoom, 1.0)
-
-    def test_a_bad_since_is_refused(self):
-        for since in ("soon", float("nan")):
-            with self.assertRaises(Refused):
-                self.tools.look(since=since)
 
     def test_the_command_is_noted_and_no_feedback_is_kept_on_disk(self):
         self.world.advance(5.0)
-        self.tools.look(since=4.0, command="wave")
-        self.tools.look(command="wave")  # the same request again is not noted twice
+        self.tools.watch(command="wave")
+        self.tools.watch(command="wave")  # the same request again is not noted twice
         self.assertEqual(list(self.workspace.iterdir()), [])
         meta = json.loads((self.rollout.dir / "meta.json").read_text())
         self.assertEqual(meta["commands"], [{"sim_time": 5.0, "command": "wave"}])
@@ -181,28 +174,30 @@ class WatchMode(ToolsTest):
         self.tools.live = True
 
     def test_only_where_glimpses_can_be_sent(self):
-        self.assertIn("get into watch mode: call watch()", self.tools.instructions())
+        self.assertIn("The moment you have saved, call watch() and end your turn.", self.tools.instructions())
         self.tools.live = False
-        self.assertNotIn("watch(", self.tools.instructions())
-        with self.assertRaises(Refused):
-            self.tools.watch()
+        self.assertIn("Here nothing reaches you by itself", self.tools.instructions())
+        self.assertTrue(text_of(self.tools.watch()).startswith("now 0.0 s."))  # the present is there all the same
+        self.assertIsNone(self.tools.watching)
 
     def test_glimpses_cover_the_watch_only_and_carry_on_from_each_other(self):
         self.world.advance(3.0)
         self.assertIsNone(self.tools.glimpse())  # not watching
-        self.tools.watch(camera="outside")
+        present = self.tools.watch(camera="outside")
+        self.assertEqual({row[0] for row in rows(present[0])}, {"3.0"})
+        self.assertIn("right_elbow", names_in(present[0]))  # the present lists everything
+        self.assertEqual(present[1], "outside camera at t=3.00 s, zoom 1")
         self.assertIsNone(self.tools.glimpse())  # nothing new yet
         self.world.advance(1.0)
         text, caption, picture = self.tools.glimpse()
         self.assertTrue(text.startswith("now 4.0 s."))
-        self.assertEqual(float(rows(text)[0][0]), 3.1)  # nothing from before the watch
-        self.assertIn("right_elbow", names_in(text))  # the first lists everything
+        self.assertGreater(min([float(row[0]) for row in rows(text)], default=4.0), 3.0)  # nothing from before the watch
         self.assertEqual(caption, "outside camera at t=4.00 s, zoom 1")
         self.assertIsInstance(picture, Jpeg)
         self.world.advance(1.0)
         later = self.tools.glimpse()[0]
         self.assertGreater(min([float(row[0]) for row in rows(later)], default=5.0), 4.0)
-        self.assertLess(len(later), len(text))  # only what changed
+        self.assertLess(len(later), len(present[0]))  # only what changed
 
     def test_saving_ends_the_watch(self):
         self.tools.watch()
@@ -216,7 +211,7 @@ class WatchMode(ToolsTest):
         self.tools.watch()  # before the world has taken the file
         self.world.advance(1.0)
         self.assertIn("motion file in effect", self.tools.glimpse()[0])
-        self.assertIn("motion file in effect", self.tools.watch())  # and when it was taken before the call
+        self.assertIn("motion file in effect", self.tools.watch()[0])  # and when it was taken before the call
 
     def test_the_agent_can_stop_watching(self):
         self.tools.watch()
@@ -229,7 +224,7 @@ class FullBody(ToolsTest):
     body = FULL
 
     def test_the_pelvis_is_on_the_real_line(self):
-        text = text_of(self.tools.look())
+        text = text_of(self.tools.watch())
         self.assertIn("pelvis_height", rows(text)[1])
         self.assertNotIn("pelvis_height", rows(text)[0])
         self.assertIn("pelvis sensed", self.tools.instructions())

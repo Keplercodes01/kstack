@@ -197,7 +197,7 @@ def body_spec(body: Body) -> str:
         ),
         f"The outside camera is a third-person view from the front left and above, about {np.linalg.norm(position - target):.1f} m away, showing your",
         "whole body and what is around it. It follows your pelvis as you move, keeping the same offset from it,",
-        "but never turns or tilts: it always looks the same way in the world. look(camera=\"outside\", zoom=...)",
+        "but never turns or tilts: it always looks the same way in the world. watch(camera=\"outside\", zoom=...)",
         "zooms it in, and it stays zoomed until you change it.",
         json.dumps(
             {

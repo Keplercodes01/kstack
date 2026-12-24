@@ -382,13 +382,13 @@ function step(what, rest, t, body) {
 function action(e) {
   const i = e.input;
   count.acts++;
-  if (e.name === "look") {
+  if (e.name === "watch" && i.on === false) return step("WATCH", "off", e.t);
+  if (e.name === "watch") {
     count.looks++;
     const how = [looks[i.camera] || looks.head];
     if (i.fingers) how.push("with fingers");
-    return step("LOOK", how.join(", "), e.t);
+    return step("WATCH", how.join(", "), e.t);
   }
-  if (e.name === "watch") return step("WATCH", i.on === false ? "off" : looks[i.camera] || looks.head, e.t);
   if (e.name === "instructions") return step("READ", "the instructions", e.t);
   if (e.name === "body") return step("READ", "its body", e.t);
   if (e.name === "clock") return step("CLOCK", "the time", e.t);
