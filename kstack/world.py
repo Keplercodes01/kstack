@@ -186,6 +186,11 @@ class World:
             end = self._plan_end if self._plan_end is not None and self._plan_end > now else None
             return View(now, self.moments[0].time, moments, frames, notes, end)
 
+    def file_note(self) -> Note | None:
+        """What became of the last motion file that was saved."""
+        with self.lock:
+            return next((note for note in reversed(self.notes) if note.text.startswith("motion file")), None)
+
     def zoom_outside(self, zoom: float) -> None:
         """Zoom the outside camera from its next frame on, until changed again."""
         self.outside_zoom = zoom

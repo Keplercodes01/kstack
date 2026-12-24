@@ -74,16 +74,18 @@ class ClaudeCode:
 
     def command(self, prompt: str | None, url: str, resume: str | None = None) -> list[str]:
         """The agent, told `prompt`, with the robot's server at `url` and nothing else. With
-        no `prompt` it is one conversation: it takes each request as stream-json on its input,
-        and keeps its session so it can go on as `resume` with another model or effort."""
+        no `prompt` it is one conversation: it takes each request as stream-json on its input
+        and says when it has read it, may get into watch mode, and keeps its session so it can
+        go on as `resume` with another model or effort."""
         robot = {"mcpServers": {"robot": {"type": "http", "url": url}}}
-        start = ["claude", "-p", prompt] if prompt is not None else ["claude", "-p", "--input-format", "stream-json"]
+        start = ["claude", "-p", prompt] if prompt is not None else ["claude", "-p", "--input-format", "stream-json", "--replay-user-messages"]
+        tools = ROBOT_TOOLS if prompt is not None else (*ROBOT_TOOLS, "watch")
         command = [
             *start,
             "--model", self.model,
             "--mcp-config", json.dumps(robot), "--strict-mcp-config",
             "--tools", "Read,Edit,Write",  # no shell
-            "--allowedTools", ",".join(f"mcp__robot__{tool}" for tool in ROBOT_TOOLS),
+            "--allowedTools", ",".join(f"mcp__robot__{tool}" for tool in tools),
             "--permission-mode", "acceptEdits",  # edits in its own folder go through, anything outside is refused
             "--setting-sources", "project,local",  # not the user's own settings
             # nothing carries over between trials; thinking comes as readable summaries, not blanks

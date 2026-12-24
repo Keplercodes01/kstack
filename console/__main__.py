@@ -11,10 +11,14 @@ agent; the world runs on. New world is the only reset. Ctrl-C quits.
 `--host 0.0.0.0` lets others on the same network open the page. Installed from GitHub,
 it looks for a newer release once the page is open, and the page offers it (update.py).
 
+In watch mode (Claude Code only) the console sends the agent what its body feels and sees,
+a glimpse each time its turn ends, until it saves the motion file.
+
 kstack is used as it is: the agent reaches the robot only through the MCP server.
 """
 
 import argparse
+import base64
 import ipaddress
 import json
 import queue
@@ -39,7 +43,7 @@ from kstack.body import load_body
 from kstack.robots import ROBOTS, pick
 from kstack.scenes import WORLDS, load_scene, scene_file
 from kstack.server import build_server, start_in_background
-from kstack.tools import MOTION_FILE, Refused, Tools
+from kstack.tools import MOTION_FILE, Jpeg, Refused, Reply, Tools
 from kstack.voice import DEFAULT_VOICE, voice, voices
 from kstack.world import World
 
@@ -63,6 +67,7 @@ def version() -> str | None:
 FOLDER = Path.home() / "dev" / "kstack-agents" / "console"  # the agent's folder, emptied for every new world
 DEFAULT_PORT = 8700
 TICK = 0.001  # seconds the loop sleeps between catching up with the wall clock
+WATCH_TICK = 0.02  # seconds between checks for a glimpse to send an agent that is watching
 CLOCK_PERIOD = 0.5  # seconds between clock updates to each page
 # The models on the page, newest first in each family, by the CLI that runs them; only
 # those whose CLI is installed are offered. Fable needs usage credits on some plans.
@@ -147,12 +152,15 @@ class Current:
 
 class Agent:
     """Claude Code kept running, its requests sent on its input. Going on with another model
-    or effort means a new Agent resuming the same session."""
+    or effort means a new Agent resuming the same session. While it watches, each turn it ends
+    is answered with a glimpse of what has happened since."""
 
-    def __init__(self, kind: ClaudeCode, url: str, folder: Path, feed: Feed, resume: str | None = None):
-        self.kind, self.feed = kind, feed
+    def __init__(self, kind: ClaudeCode, url: str, folder: Path, feed: Feed, tools: Tools, resume: str | None = None):
+        self.kind, self.feed, self.tools = kind, feed, tools
         self.report = Report(session=resume)
-        self.pending = 0  # requests sent and not yet answered
+        self.lock = threading.Lock()  # guards `unread`, `busy` and its input
+        self.unread = 0  # messages sent that it has not read yet; it reads them between its steps
+        self.busy = False  # in the middle of a turn
         self.muted = False  # once it is being ended, nothing more of it reaches the page
         self.errors: list[str] = []
         self.process = subprocess.Popen(
@@ -167,6 +175,7 @@ class Agent:
         self.readers = [
             threading.Thread(target=self._follow, daemon=True),
             threading.Thread(target=lambda: self.errors.extend(self.process.stderr), daemon=True),
+            threading.Thread(target=self._watch, daemon=True),
         ]
         for reader in self.readers:
             reader.start()
@@ -175,12 +184,14 @@ class Agent:
         return self.process.poll() is None
 
     def ask(self, prompt: str) -> None:
-        self.pending += 1
-        self._send({"type": "user", "message": {"role": "user", "content": prompt}})
-        self.feed.set(agent="working", queued=self.pending - 1)
+        with self.lock:
+            self._tell(prompt)
+        self._status()
 
     def interrupt(self) -> None:
-        self._send({"type": "control_request", "request_id": f"stop-{time.monotonic()}", "request": {"subtype": "interrupt"}})
+        self.tools.watching = None
+        with self.lock:
+            self._send({"type": "control_request", "request_id": f"stop-{time.monotonic()}", "request": {"subtype": "interrupt"}})
 
     def close(self) -> None:
         self.muted = True
@@ -194,6 +205,33 @@ class Agent:
     @property
     def session(self) -> str | None:
         return self.report.session
+
+    def _tell(self, content: str | list) -> None:
+        """Send a message (with the lock held)."""
+        self.unread += 1
+        self._send({"type": "user", "message": {"role": "user", "content": content}})
+
+    def _watch(self) -> None:
+        """While the agent watches, wake it with a glimpse whenever its turn has ended. Never
+        in the middle of one: the glimpse would be old by the time it was read."""
+        while self.alive() and not self.muted:
+            time.sleep(WATCH_TICK)
+            if self.tools.watching is None:
+                continue
+            with self.lock:
+                if self.busy or self.unread:
+                    continue
+                glimpse = self.tools.glimpse()
+                if glimpse:
+                    self._tell(_message(glimpse))
+            if self.tools.watching is None:  # it saved the file and ended its turn without watching again
+                self.feed.add({"type": "done"})
+                self._status()
+
+    def _status(self) -> None:
+        waiting = self.unread if self.busy else max(0, self.unread - 1)
+        working = self.busy or self.unread or self.tools.watching
+        self.feed.set(agent="working" if working else "idle", queued=waiting)
 
     def _send(self, message: dict) -> None:
         try:
@@ -217,16 +255,34 @@ class Agent:
                 self.feed.add({"type": "problem", "text": "The robot's server did not connect to the agent."})
             for each in shown:
                 self.feed.add(each)
-            if kind == "result":
-                self.pending = max(0, self.pending - 1)
+            if event.get("isReplay"):  # it has read a message
+                with self.lock:
+                    self.unread, self.busy = max(0, self.unread - 1), True
+            elif kind == "result":
+                with self.lock:
+                    self.busy = False
                 if event.get("is_error") and event.get("subtype") != "error_during_execution":
                     self.feed.add({"type": "problem", "text": str(event.get("result") or event.get("subtype"))})
-                self.feed.add({"type": "done"})
+                if self.tools.watching is None:
+                    self.feed.add({"type": "done"})
             elif kind == "control_response":
                 response = (event.get("response") or {}).get("response") or {}
-                self.pending = len(response.get("still_queued") or [])
+                self.tools.watching = None  # it may have called watch() just before it stopped
+                with self.lock:
+                    self.unread = len(response.get("still_queued") or [])
                 self.feed.add({"type": "stopped"})
-            self.feed.set(agent="working" if self.pending else "idle", queued=max(0, self.pending - 1))
+            if kind in ("user", "result", "control_response"):
+                self._status()
+
+
+def _message(reply: Reply) -> list[dict]:
+    """A glimpse as the content of a message to Claude Code."""
+    return [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": base64.b64encode(part.data).decode()}}
+        if isinstance(part, Jpeg)
+        else {"type": "text", "text": part}
+        for part in reply
+    ]
 
 
 class TurnAgent:
@@ -340,7 +396,7 @@ class Console:
         self.commands: queue.Queue[tuple] = queue.Queue()
         self.current = Current()
         self.port = _free_port()
-        start_in_background(build_server(self.current), HOST, self.port)
+        start_in_background(build_server(self.current, watch=True), HOST, self.port)
         _wait_for(self.port)
         self.world: World | None = None
         self.voice = voice()  # the robot's, one for every world
@@ -402,8 +458,12 @@ class Console:
                     self.feed.add({"type": "problem", "text": "A new conversation: this model runs in another agent, which cannot go on with this one's. The world goes on."})
                 if self.agent is None:
                     url = f"http://{HOST}:{self.port}/mcp"
-                    start = Agent if isinstance(kind, ClaudeCode) else TurnAgent
-                    self.agent = start(kind, url, self.folder, self.feed, resume=self.session)
+                    tools = self.current.tools
+                    tools.live = isinstance(kind, ClaudeCode)  # the others take no message once started
+                    if tools.live:
+                        self.agent = Agent(kind, url, self.folder, self.feed, tools, resume=self.session)
+                    else:
+                        self.agent = TurnAgent(kind, url, self.folder, self.feed, resume=self.session)
                     self.talking = kind
                 self.agent.ask(prompt)
                 print(f"request at {self.world.time:.1f} s ({kind.model}, {kind.effort}): {prompt!r}", flush=True)
@@ -438,6 +498,7 @@ class Console:
             self.agent.close()
             self.session = self.agent.session or self.session
             self.agent = None
+            self.current.tools.watching = None
         self.feed.set(agent="idle", queued=0)
 
     def _forget(self) -> None:

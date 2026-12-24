@@ -43,7 +43,7 @@ class ToolsTest(unittest.TestCase):
         self.motion = self.workspace / "motion.traj"
         self.rollout = Rollout(root / "rollouts", EMPTY_SCENE, self.body)
         self.world = World(self.body, self.motion, rollout=self.rollout)
-        self.tools = Tools(self.world, self.workspace, self.rollout, window=20)
+        self.tools = Tools(self.world, self.workspace, self.rollout)
 
     def tearDown(self):
         self.rollout.close()
@@ -161,27 +161,68 @@ class Look(ToolsTest):
             with self.assertRaises(Refused):
                 self.tools.look(since=since)
 
-    def test_the_workspace_keeps_the_recent_window_and_the_command_is_noted(self):
+    def test_the_command_is_noted_and_no_feedback_is_kept_on_disk(self):
         self.world.advance(5.0)
         self.tools.look(since=4.0, command="wave")
         self.tools.look(command="wave")  # the same request again is not noted twice
-        log = (self.workspace / "state.log").read_text()
-        self.assertTrue(log.startswith("@ 3.1 plan waist_yaw "))  # the last 20 moments
-        self.assertIn("right_index_PIP", log)  # every joint
-        frames = sorted(path.name for path in (self.workspace / "frames").glob("*.jpg"))
-        self.assertEqual(
-            frames,
-            [f"t{t}_{camera}.jpg" for t in ("0003.25", "0003.50", "0003.75", "0004.00", "0004.25", "0004.50", "0004.75", "0005.00") for camera in ("head", "outside")],
-        )
+        self.assertEqual(list(self.workspace.iterdir()), [])
         meta = json.loads((self.rollout.dir / "meta.json").read_text())
         self.assertEqual(meta["commands"], [{"sim_time": 5.0, "command": "wave"}])
 
     def test_a_fresh_workspace_has_no_old_motion_file(self):
         self.motion.write_text("@ 50 right_elbow 40\n")
-        (self.workspace / "frames" / "t0001.00.jpg").write_bytes(b"old")
         fresh_workspace(self.workspace)
         self.assertFalse(self.motion.exists())
-        self.assertEqual(list((self.workspace / "frames").iterdir()), [])
+
+
+class WatchMode(ToolsTest):
+    def setUp(self):
+        super().setUp()
+        self.tools.live = True
+
+    def test_only_where_glimpses_can_be_sent(self):
+        self.assertIn("get into watch mode: call watch()", self.tools.instructions())
+        self.tools.live = False
+        self.assertNotIn("watch(", self.tools.instructions())
+        with self.assertRaises(Refused):
+            self.tools.watch()
+
+    def test_glimpses_cover_the_watch_only_and_carry_on_from_each_other(self):
+        self.world.advance(3.0)
+        self.assertIsNone(self.tools.glimpse())  # not watching
+        self.tools.watch(camera="outside")
+        self.assertIsNone(self.tools.glimpse())  # nothing new yet
+        self.world.advance(1.0)
+        text, caption, picture = self.tools.glimpse()
+        self.assertTrue(text.startswith("now 4.0 s."))
+        self.assertEqual(float(rows(text)[0][0]), 3.1)  # nothing from before the watch
+        self.assertIn("right_elbow", names_in(text))  # the first lists everything
+        self.assertEqual(caption, "outside camera at t=4.00 s, zoom 1")
+        self.assertIsInstance(picture, Jpeg)
+        self.world.advance(1.0)
+        later = self.tools.glimpse()[0]
+        self.assertGreater(min([float(row[0]) for row in rows(later)], default=5.0), 4.0)
+        self.assertLess(len(later), len(text))  # only what changed
+
+    def test_saving_ends_the_watch(self):
+        self.tools.watch()
+        self.motion.write_text("@\n+0.5 right_elbow 40\n")
+        self.world.advance(1.0)
+        self.assertIsNone(self.tools.glimpse())
+        self.assertIsNone(self.tools.watching)
+
+    def test_a_save_just_before_the_watch_is_told_in_it(self):
+        self.motion.write_text("@\n+0.5 right_elbow 40\n")
+        self.tools.watch()  # before the world has taken the file
+        self.world.advance(1.0)
+        self.assertIn("motion file in effect", self.tools.glimpse()[0])
+        self.assertIn("motion file in effect", self.tools.watch())  # and when it was taken before the call
+
+    def test_the_agent_can_stop_watching(self):
+        self.tools.watch()
+        self.tools.watch(on=False)
+        self.world.advance(1.0)
+        self.assertIsNone(self.tools.glimpse())
 
 
 class FullBody(ToolsTest):

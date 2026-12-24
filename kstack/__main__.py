@@ -22,7 +22,7 @@ from .body import load_body
 from .robots import DEFAULT_ROBOT, ROBOTS, pick
 from .rollout import Rollout
 from .scenes import WORLDS, load_scene, scene_file
-from .tools import DEFAULT_WINDOW, MOTION_FILE, Tools, fresh_workspace
+from .tools import MOTION_FILE, Tools, fresh_workspace
 from .voice import voice
 from .world import World, format_moments
 
@@ -35,7 +35,7 @@ PLAY_SETTLE_SECONDS = 1.0  # keep running after the last row so the body settles
 
 def serve(
     workspace: Path, rollouts: Path | None, scene_file: Path | None, robot: str, hands: str | None, form: str,
-    window: int, port: int, headless: bool,
+    port: int, headless: bool,
 ) -> int:
     from .server import build_server, port_is_free, start_in_background
 
@@ -50,7 +50,7 @@ def serve(
     rollout = Rollout(rollouts, scene, body) if rollouts else None
     mouth = voice()
     world = World(body, workspace / MOTION_FILE, scene.bodies, rollout, mouth)
-    tools = Tools(world, workspace, rollout, window)
+    tools = Tools(world, workspace, rollout)
     start_in_background(build_server(tools), HOST, port)
     print(f"workspace  {workspace}")
     print(f"rollout    {rollout.dir if rollout else 'off'}")
@@ -161,18 +161,12 @@ def main() -> int:
         "--workspace",
         type=Path,
         required=True,
-        help="the agent's folder: motion.traj is read from it, state.log and frames/ are written to it",
+        help="the agent's folder: motion.traj is read from it",
     )
     serve_parser.add_argument(
         "--scene", type=scene_file, help=f"a world that comes with kstack ({', '.join(WORLDS)}) or an MJCF file; without one, an empty floor"
     )
     add_robot_arguments(serve_parser)
-    serve_parser.add_argument(
-        "--window",
-        type=int,
-        default=DEFAULT_WINDOW,
-        help="how many recent moments (10 per second) the agent's state.log keeps",
-    )
     serve_parser.add_argument(
         "--rollouts",
         type=Path,
@@ -194,7 +188,7 @@ def main() -> int:
         parser.error(str(error))
     if args.command == "serve":
         return serve(
-            args.workspace, args.rollouts, args.scene, args.robot, args.hands, args.body, args.window, args.port, args.headless
+            args.workspace, args.rollouts, args.scene, args.robot, args.hands, args.body, args.port, args.headless
         )
     return play(args.motion_file, args.scene, args.robot, args.hands, args.body, args.headless)
 
