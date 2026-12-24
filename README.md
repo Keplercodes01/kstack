@@ -88,6 +88,7 @@ The agent reaches the robot only through an MCP server over HTTP:
 | `body()` | The body as reference: every link, joint, limit and motor, the hands, touch patches and camera |
 | `clock()` | The current sim time, nothing else. The agent thinks while the world runs, so the "now" of its last look is stale by the time it writes; when something must happen at an exact moment, it reads the clock right before writing |
 | `look(since=None, command="", fingers=False, camera="head", zoom=None)` | Everything that happened after sim time `since`, or only the current moment without it. Returns at once with plan and real lines, touch, notes on saved files and up to 6 frames from the chosen camera, `head` or `outside`. `zoom` (1 to 3) zooms the outside camera from its next frame until changed |
+| `watch(on=True, camera="head")` | Watch mode, in the console with Claude Code. The agent calls it once it is done writing and ends its turn; plan and real lines, touch and the latest picture then reach it by themselves, one glimpse each time its turn ends, so its brain stays on while the body moves. Saving the motion file ends the watch, and it calls `watch()` again |
 
 `look` keeps no state between calls, so any number of agents can watch one robot; the outside camera's zoom is the one exception, kept by the world for all of them.
 
@@ -103,7 +104,7 @@ kstack [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [-
 
 In a clone, `.venv/bin/python -m console` does the same, without making the app.
 
-The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's four tools plus reading and editing files in that folder and no shell, as in the benchmark.
+The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's tools plus reading and editing files in that folder and no shell, as in the benchmark.
 
 - Pick the world, the robot, its body and its hands at the top of the page. Each change starts a new world, and the suggested requests fit the world you picked.
 - Pick the model and effort for each request. Switching keeps the conversation, unless the new model runs in another CLI: then a new conversation starts, in the same world.
@@ -119,7 +120,7 @@ Requires Python 3.11+. On macOS the viewer needs `mjpython`, which comes with Mu
 python3 -m venv .venv && .venv/bin/pip install "mujoco>=4.0" "mcp>=2.0" pillow
 .venv/bin/mjpython -m kstack serve --workspace ~/dev/kstack-agents/claude-code \
     [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body upper|full] \
-    [--window N] [--rollouts DIR] [--headless]
+    [--rollouts DIR] [--headless]
 ```
 
 Then point an agent at `http://127.0.0.1:8765/mcp` from its own folder, outside this repository, so it can't read or edit the harness. For Claude Code, put this in that folder's `.mcp.json`:
@@ -166,7 +167,7 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 | `kstack/body.py` | Loads any of them and builds either body form: motors, touch, gravity, cameras |
 | `kstack/motion.py` | Parses and checks the motion file, builds the paths |
 | `kstack/world.py` | The real-time loop: physics, taking saved files, recording, the feedback format |
-| `kstack/tools.py` | The four tools and the agent's guide |
+| `kstack/tools.py` | The tools and the agent's guide |
 | `kstack/server.py` | The MCP server |
 | `kstack/spec.py` | The body description text |
 | `kstack/scenes.py` | The worlds that come with kstack; loads one, or any other, from its XML file |

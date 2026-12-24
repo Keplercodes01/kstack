@@ -1,7 +1,10 @@
 import http.client
 import queue
 import socket
+import sys
+import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
@@ -9,8 +12,9 @@ from types import SimpleNamespace
 import tomllib
 from pathlib import Path
 
-from console.__main__ import MODELS, PAGE, Feed, from_our_page, handler, version
+from console.__main__ import MODELS, PAGE, Agent, Feed, from_our_page, handler, version
 from kbench.agents import ClaudeCode, Report, agent_for
+from kstack.tools import Jpeg
 
 
 def translate(event: dict) -> list[dict]:
@@ -132,6 +136,53 @@ class OtherWebsitesTest(unittest.TestCase):
         self.assertEqual((about["voice"], console.commands.get_nowait()), ("Moira", ("voice", "Moira")))
         self.assertEqual(choose('{"voice": null}'), 202)
         self.assertEqual((about["voice"], console.commands.get_nowait()), (None, ("voice", None)))
+
+
+# Stands in for Claude Code: reads a message, says so, and ends its turn.
+ECHO = """
+import json, sys
+for line in sys.stdin:
+    message = json.loads(line)
+    if message["type"] == "user":
+        print(json.dumps({**message, "isReplay": True}), flush=True)
+        print(json.dumps({"type": "result"}), flush=True)
+    else:
+        print(json.dumps({"type": "control_response"}), flush=True)
+"""
+
+
+class WatchTest(unittest.TestCase):
+    def test_each_turn_that_ends_is_answered_with_a_glimpse_until_the_watch_ends(self):
+        class Kind(ClaudeCode):
+            def command(self, prompt, url, resume=None):
+                return [sys.executable, "-c", ECHO]
+
+        given = []
+
+        def glimpse():
+            given.append(1)
+            if len(given) == 3:
+                tools.watching = None  # as when the file is saved
+                return None
+            return ["now 1.0 s.", Jpeg(b"picture")]
+
+        tools = SimpleNamespace(watching=None, glimpse=glimpse)
+        feed = Feed()
+        with tempfile.TemporaryDirectory() as folder:
+            agent = Agent(Kind("claude-opus-5-6"), "", Path(folder), feed, tools)
+            self.addCleanup(agent.close)
+            tools.watching = object()
+            agent.ask("Wave.")
+            deadline = time.monotonic() + 10
+            while feed.status["agent"] == "working" and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertEqual(feed.status, {"agent": "idle", "queued": 0})
+            self.assertEqual(len(given), 3)
+            self.assertEqual([event["type"] for event in feed.events], ["done"])  # one request, however many glimpses
+            tools.watching = object()
+            tools.glimpse = lambda: None
+            agent.interrupt()
+            self.assertIsNone(tools.watching)  # Stop ends a watch
 
 
 class VersionTest(unittest.TestCase):

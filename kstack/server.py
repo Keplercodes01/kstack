@@ -1,4 +1,4 @@
-"""The MCP server: the agent's four tools over HTTP on this machine.
+"""The MCP server: the agent's tools over HTTP on this machine.
 
 The world runs on the main thread and never waits for the server. A tool call
 only reads what the world has recorded, so the server runs on its own thread
@@ -38,7 +38,15 @@ def _to_content(reply: Reply) -> list:
     return [Image(data=part.data, format="jpeg") if isinstance(part, Jpeg) else part for part in reply]
 
 
-def build_server(tools: Tools) -> MCPServer:
+WATCH = (
+    "Get into watch mode: call it the moment you are done writing, then end your turn. What you "
+    "feel and see then reaches you by itself, again and again, until you save the motion file or "
+    "call watch(on=False). `camera` is \"head\" (your own eyes, the default) or \"outside\"."
+)
+
+
+def build_server(tools: Tools, watch: bool = False) -> MCPServer:
+    """`watch` adds watch mode, for a harness that can send its agent what happens."""
     server = MCPServer("robot", instructions=INSTRUCTIONS, log_level="WARNING")
 
     def answer(label: str, job) -> list:
@@ -88,6 +96,12 @@ def build_server(tools: Tools) -> MCPServer:
         if command:
             label += f" {command!r}"
         return _to_content(answer(label, lambda: tools.look(since, command, fingers, camera, zoom)))
+
+    if watch:
+
+        @server.tool(name="watch", structured_output=False, description=WATCH)
+        async def get_into_watch_mode(ctx: Context, on: bool = True, camera: str = "head") -> list:
+            return answer(f"watch(on={on}) camera={camera}", lambda: [tools.watch(on, camera)])
 
     return server
 
