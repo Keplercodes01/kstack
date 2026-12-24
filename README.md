@@ -88,7 +88,7 @@ The agent reaches the robot only through an MCP server over HTTP:
 | `body()` | The body as reference: every link, joint, limit and motor, the hands, touch patches and camera |
 | `clock()` | The current sim time, nothing else. The agent thinks while the world runs, so the "now" of its last look is stale by the time it writes; when something must happen at an exact moment, it reads the clock right before writing |
 | `look(since=None, command="", fingers=False, camera="head", zoom=None)` | Everything that happened after sim time `since`, or only the current moment without it. Returns at once with plan and real lines, touch, notes on saved files and up to 6 frames from the chosen camera, `head` or `outside`. `zoom` (1 to 3) zooms the outside camera from its next frame until changed |
-| `watch(on=True, camera="head")` | Watch mode, in the console with Claude Code. The agent calls it once it is done writing and ends its turn; plan and real lines, touch and the latest picture then reach it by themselves, one glimpse each time its turn ends, so its brain stays on while the body moves. Saving the motion file ends the watch, and it calls `watch()` again |
+| `watch(on=True, camera="head")` | Watch mode, in the console. The agent calls it once it is done writing and ends its turn; plan and real lines, touch and the latest picture then reach it by themselves, one glimpse each time its turn ends, so its brain stays on while the body moves. Saving the motion file ends the watch, and it calls `watch()` again |
 
 `look` keeps no state between calls, so any number of agents can watch one robot; the outside camera's zoom is the one exception, kept by the world for all of them.
 

@@ -11,7 +11,7 @@ agent; the world runs on. New world is the only reset. Ctrl-C quits.
 `--host 0.0.0.0` lets others on the same network open the page. Installed from GitHub,
 it looks for a newer release once the page is open, and the page offers it (update.py).
 
-In watch mode (Claude Code only) the console sends the agent what its body feels and sees,
+In watch mode the console sends the agent what its body feels and sees,
 a glimpse each time its turn ends, until it saves the motion file.
 
 kstack is used as it is: the agent reaches the robot only through the MCP server.
@@ -27,6 +27,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tomllib
@@ -36,7 +37,7 @@ from importlib import metadata
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from kbench.agents import ClaudeCode, Report, agent_for
+from kbench.agents import Antigravity, ClaudeCode, Codex, Report, agent_for
 from kbench.run import HOST, STOP_GRACE, _empty, _free_port, _stop, _tail, _wait_for
 from kstack.__main__ import add_robot_arguments
 from kstack.body import load_body
@@ -261,6 +262,8 @@ class Agent:
             elif kind == "result":
                 with self.lock:
                     self.busy = False
+                if event.get("is_error"):
+                    self.tools.watching = None  # or it would be woken into the same problem again and again
                 if event.get("is_error") and event.get("subtype") != "error_during_execution":
                     self.feed.add({"type": "problem", "text": str(event.get("result") or event.get("subtype"))})
                 if self.tools.watching is None:
@@ -286,36 +289,42 @@ def _message(reply: Reply) -> list[dict]:
 
 
 class TurnAgent:
-    """Codex or Antigravity: one run per request, each going on with the same session. Requests
-    sent while one runs wait their turn. Going on with another model or effort means a new
-    TurnAgent resuming the same session."""
+    """An agent that takes one message at a time and ends its turn: Codex or Antigravity.
+    Requests sent meanwhile wait. While it watches and none waits, the next message is a
+    glimpse. Going on with another model or effort means a new one resuming the same session."""
 
-    def __init__(self, kind, url: str, folder: Path, feed: Feed, resume: str | None = None):
-        self.kind, self.url, self.folder, self.feed = kind, url, folder, feed
+    def __init__(self, kind, url: str, folder: Path, feed: Feed, tools: Tools, resume: str | None = None):
+        self.kind, self.url, self.folder, self.feed, self.tools = kind, url, folder, feed, tools
         self.session = resume  # the CLI's session id, once it says
         self.waiting: list[str] = []
-        self.process: subprocess.Popen | None = None
-        self.report = Report()
+        self.running = False  # in the middle of a turn
+        self.stopped = False  # the turn running now was stopped from the page
         self.muted = False  # once it is being ended, nothing more of it reaches the page
-        self.stopped = False  # the request running now was stopped from the page
+        self.process: subprocess.Popen | None = None
+        self.report = Report(session=resume)
         self.errors: list[str] = []
-        self.lock = threading.Lock()
+        self.reader: threading.Thread | None = None  # of its errors
+        self.lock = threading.Lock()  # guards what `ask` and `interrupt` share with the turns
+        self.worker = threading.Thread(target=self._work, daemon=True)
+        self.worker.start()
 
     def alive(self) -> bool:
-        return True  # a run that fails says so on the page; the next request starts another
+        return True  # a turn that fails says so on the page; the next message starts afresh
 
     def ask(self, prompt: str) -> None:
         with self.lock:
             self.waiting.append(prompt)
-            if self.process is None:
-                self._next()
-            self._status()
+        self._status()
 
     def interrupt(self) -> None:
+        watching, self.tools.watching = self.tools.watching, None
         with self.lock:
-            if self.process and self.process.poll() is None:
-                self.stopped = True
-                self.process.send_signal(signal.SIGINT)
+            self.stopped = self.running
+            if self.running:
+                self._cancel()
+        if watching and not self.stopped:
+            self.feed.add({"type": "stopped"})
+        self._status()
 
     def close(self) -> None:
         self.muted = True
@@ -324,65 +333,206 @@ class TurnAgent:
             process = self.process
         if process:
             _stop(process)
+        self.worker.join(timeout=STOP_GRACE)
 
     def problem(self) -> str:
+        if self.reader:
+            self.reader.join(timeout=STOP_GRACE)  # it has ended: all it said is there soon
         return _tail(self.errors)
 
-    def _next(self) -> None:
-        """Start the next waiting request, if any (with the lock held)."""
-        self.process = None
-        if self.muted or not self.waiting:
-            return
-        prompt = self.waiting.pop(0)
-        self.report, self.errors, self.stopped = Report(session=self.session), [], False
-        self.kind.prepare(self.folder, self.url)
-        try:
-            self.process = subprocess.Popen(
-                self.kind.command(prompt, self.url, self.session, keep=True),
-                cwd=self.folder,
-                env=self.kind.env(),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-        except OSError as error:
-            self.feed.add({"type": "problem", "text": f"The agent did not start: {error}"})
-            self.feed.add({"type": "done"})
-            return self._next()
-        threading.Thread(target=self._follow, args=(self.process,), daemon=True).start()
-
-    def _follow(self, process: subprocess.Popen) -> None:
-        """Read one run's output as it comes and pass it on to the pages; then start the next."""
-        said = self.errors  # this run's own
-        errors = threading.Thread(target=lambda: said.extend(process.stderr), daemon=True)
-        errors.start()
-        for line in process.stdout:
-            try:
-                event = json.loads(line)
-            except ValueError:
+    def _work(self) -> None:
+        """Give it its messages, one after the other, for as long as it lives."""
+        while not self.muted:
+            with self.lock:
+                message = [self.waiting.pop(0)] if self.waiting else None
+                self.running, self.stopped = bool(message), False
+            if message is None and self.tools.watching is not None:
+                message = self.tools.glimpse()
+                if message is None and self.tools.watching is None:  # it saved the file and did not watch again
+                    self._show([{"type": "done"}])
+                    self._status()
+                with self.lock:
+                    self.running = bool(message) and self.tools.watching is not None  # not if just stopped
+            if not self.running:
+                time.sleep(WATCH_TICK)
                 continue
-            if not self.muted:
-                for shown in self.kind.read(event, self.report):
-                    self.feed.add(shown)
-                self.session = self.report.session or self.session
-        process.wait()
-        errors.join(timeout=STOP_GRACE)
-        with self.lock:
-            if not self.muted:
-                if self.stopped:
-                    self.feed.add({"type": "stopped"})
-                else:
-                    if not self.report.finished:
-                        self.feed.add({"type": "problem", "text": self.report.error or "The agent stopped: " + self.problem()})
-                    self.feed.add({"type": "done"})
-            self._next()
             self._status()
+            problem = self._turn(message)
+            with self.lock:
+                self.running, stopped = False, self.stopped
+            if stopped:
+                self.tools.watching = None  # it may have called watch() just before it stopped
+                self._show([{"type": "stopped"}])
+            elif problem:
+                self.tools.watching = None  # or it would be woken into the same problem again and again
+                self._show([{"type": "problem", "text": problem}, {"type": "done"}])
+            elif self.tools.watching is None:
+                self._show([{"type": "done"}])
+            self._status()
+
+    def _turn(self, message: Reply) -> str | None:
+        """One turn from message to answer; what went wrong, if anything did."""
+        raise NotImplementedError
+
+    def _cancel(self) -> None:
+        """Stop the turn running now (with the lock held)."""
+        raise NotImplementedError
+
+    def _start(self, command: list[str]) -> subprocess.Popen:
+        """Start the CLI; it is told to stop at once if Stop was pressed meanwhile."""
+        process = subprocess.Popen(
+            command, cwd=self.folder, env=self.kind.env(), text=True,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )  # fmt: skip
+        self.errors = said = []
+        self.reader = threading.Thread(target=lambda: said.extend(process.stderr), daemon=True)
+        self.reader.start()
+        with self.lock:
+            self.process = process
+            if self.stopped:
+                self._cancel()
+        if self.muted:
+            _stop(process)
+        return process
+
+    def _show(self, events: list[dict]) -> None:
+        for event in events:
+            if not self.muted:
+                self.feed.add(event)
 
     def _status(self) -> None:
         if not self.muted:
-            running = self.process is not None
-            self.feed.set(agent="working" if running else "idle", queued=len(self.waiting))
+            working = self.running or self.waiting or self.tools.watching
+            self.feed.set(agent="working" if working else "idle", queued=len(self.waiting) if self.running else max(0, len(self.waiting) - 1))
+
+
+class CodexAgent(TurnAgent):
+    """One run per message, each going on with the same session."""
+
+    def _turn(self, message: Reply) -> str | None:
+        self.report = Report(session=self.session)
+        self.kind.prepare(self.folder, self.url)
+        text = "\n".join(part for part in message if isinstance(part, str))
+        with tempfile.TemporaryDirectory() as folder:  # it takes a picture as a file only
+            picture = None
+            for part in message:
+                if isinstance(part, Jpeg):
+                    picture = Path(folder) / "view.jpg"
+                    picture.write_bytes(part.data)
+            try:
+                process = self._start(self.kind.command("-", self.url, self.session, keep=True, picture=picture))
+            except OSError as error:
+                return f"The agent did not start: {error}"
+            try:
+                process.stdin.write(text)
+                process.stdin.close()
+            except (BrokenPipeError, ValueError):
+                pass  # it has ended; what it said tells why
+            for line in process.stdout:
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                self._show(self.kind.read(event, self.report))
+                self.session = self.report.session or self.session
+            process.wait()
+        return None if self.report.finished else self.report.error or "The agent stopped: " + self.problem()
+
+    def _cancel(self) -> None:
+        if self.process and self.process.poll() is None:
+            self.process.send_signal(signal.SIGINT)
+
+
+class AntigravityAgent(TurnAgent):
+    """One session kept open, spoken to in the Agent Client Protocol (JSON-RPC on its input and output)."""
+
+    calls = 0
+    opened = False  # the session is there and set up in the process running now
+
+    def _turn(self, message: Reply) -> str | None:
+        content = [
+            {"type": "image", "mimeType": "image/jpeg", "data": base64.b64encode(part.data).decode()}
+            if isinstance(part, Jpeg)
+            else {"type": "text", "text": part}
+            for part in message
+        ]
+        try:
+            if self.process is None or self.process.poll() is not None:
+                self.opened = False
+                self.kind.prepare(self.folder, self.url)
+                self._start(self.kind.session_command())
+            if not self.opened:
+                self._open()
+            if not self.stopped:
+                self._call("session/prompt", {"sessionId": self.session, "prompt": content})
+        except (OSError, ValueError, RuntimeError) as error:
+            return f"The agent stopped: {error}"
+        finally:
+            self._show(self.kind.end(self.report))
+        return None
+
+    def _open(self) -> None:
+        """Start or resume the session, with the robot's server, the model and the effort."""
+        self._call("initialize", {"protocolVersion": 1, "clientCapabilities": {}})
+        place = {"cwd": str(self.folder), "mcpServers": [{"type": "http", "name": "robot", "url": self.url, "headers": []}]}
+        if self.session:
+            session = self._call("session/resume", {"sessionId": self.session, **place})
+        else:
+            session = self._call("session/new", place)
+            self.session = session["sessionId"]
+        settings = {"mode": "accept-edits", "model": self.kind.model, "thought_level": self.kind.effort}
+        offered = session.get("configOptions") or []
+        for name, value in settings.items():
+            values = [option["value"] for each in offered if each["id"] == name for option in each["options"]]
+            if name == "model" and value not in values:
+                raise ValueError(f"your plan does not offer {value}, only {', '.join(values)}")
+            if name == "thought_level" and value not in values:
+                value = values[-1] if value and values else None  # the most it can do
+            if value:
+                answer = self._call("session/set_config_option", {"sessionId": self.session, "configId": name, "value": value})
+                offered = answer.get("configOptions") or offered
+        self.opened = True
+
+    def _call(self, method: str, params: dict) -> dict:
+        """Ask for something and wait for the answer, taking in what comes meanwhile."""
+        self.calls += 1
+        number = self.calls
+        self._send({"id": number, "method": method, "params": params})
+        for line in self.process.stdout:
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue
+            asked, given = message.get("method"), message.get("params") or {}
+            if asked is None and message.get("id") == number:
+                if message.get("error"):
+                    raise RuntimeError(message["error"].get("message") or method)
+                return message.get("result") or {}
+            if asked == "session/update":
+                self._show(self.kind.read_update(given.get("update") or {}, self.report))
+            elif asked == "session/request_permission":
+                allowed = self.kind.allows(given.get("toolCall") or {}, self.session, self.folder)
+                want = "allow_once" if allowed else "reject_once"
+                choice = next((o["optionId"] for o in given.get("options") or [] if o.get("kind") == want), None)
+                outcome = {"outcome": "selected", "optionId": choice} if choice else {"outcome": "cancelled"}
+                self._send({"id": message["id"], "result": {"outcome": outcome}})
+            elif asked and "id" in message:
+                self._send({"id": message["id"], "error": {"code": -32601, "message": "not offered here"}})
+        raise RuntimeError(self.problem() or "it ended")
+
+    def _send(self, message: dict) -> None:
+        self.process.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+        self.process.stdin.flush()
+
+    def _cancel(self) -> None:
+        if self.process and self.opened:
+            try:
+                self._send({"method": "session/cancel", "params": {"sessionId": self.session}})
+            except (OSError, ValueError):
+                pass  # it has ended
+
+
+AGENTS = {ClaudeCode: Agent, Codex: CodexAgent, Antigravity: AntigravityAgent}
 
 
 class Console:
@@ -420,6 +570,7 @@ class Console:
             self.voice.stop()  # the old world's words end with it
         self.world = world = World(body, self.folder / MOTION_FILE, scene.bodies, voice=self.voice)
         self.current.tools = Tools(world, self.folder)
+        self.current.tools.live = True  # every agent here can be sent glimpses
         self.feed.start(lambda: round(world.time, 1))
         self.video.open(world)
         print("new world", flush=True)
@@ -458,12 +609,8 @@ class Console:
                     self.feed.add({"type": "problem", "text": "A new conversation: this model runs in another agent, which cannot go on with this one's. The world goes on."})
                 if self.agent is None:
                     url = f"http://{HOST}:{self.port}/mcp"
-                    tools = self.current.tools
-                    tools.live = isinstance(kind, ClaudeCode)  # the others take no message once started
-                    if tools.live:
-                        self.agent = Agent(kind, url, self.folder, self.feed, tools, resume=self.session)
-                    else:
-                        self.agent = TurnAgent(kind, url, self.folder, self.feed, resume=self.session)
+                    start = AGENTS[type(kind)]
+                    self.agent = start(kind, url, self.folder, self.feed, self.current.tools, resume=self.session)
                     self.talking = kind
                 self.agent.ask(prompt)
                 print(f"request at {self.world.time:.1f} s ({kind.model}, {kind.effort}): {prompt!r}", flush=True)

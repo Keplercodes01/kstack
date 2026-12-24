@@ -11,7 +11,7 @@ The agent moves the robot by editing `motion.traj` in its workspace with its own
 file tools; saving puts it into effect. The world never waits for the agent.
 `look` keeps no state between calls, so any number of agents can watch the same
 robot; only the outside camera's zoom is kept, by the world, for all of them. Watch mode
-needs a harness that can send the agent messages (the console, with Claude Code), which
+needs a harness that can send the agent messages (the console), which
 asks for each `glimpse`; elsewhere `live` is off and the guide leaves it out. Feedback
 is raw, and none of it is kept on disk: nothing here compares, scores or summarises.
 """
