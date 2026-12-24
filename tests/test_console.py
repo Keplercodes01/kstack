@@ -12,8 +12,8 @@ from types import SimpleNamespace
 import tomllib
 from pathlib import Path
 
-from console.__main__ import MODELS, PAGE, Agent, Feed, from_our_page, handler, version
-from kbench.agents import ClaudeCode, Report, agent_for
+from console.__main__ import MODELS, PAGE, Agent, AntigravityAgent, CodexAgent, Feed, from_our_page, handler, version
+from kbench.agents import Antigravity, ClaudeCode, Codex, Report, agent_for
 from kstack.tools import Jpeg
 
 
@@ -30,7 +30,7 @@ class TranslateTest(unittest.TestCase):
                     {"type": "thinking", "thinking": "", "signature": "x"},  # hidden thinking shows nothing
                     {"type": "thinking", "thinking": "bend the knees"},
                     {"type": "text", "text": "Squatting."},
-                    {"type": "tool_use", "id": "t1", "name": "mcp__robot__look", "input": {"since": 2.0}},
+                    {"type": "tool_use", "id": "t1", "name": "mcp__robot__watch", "input": {"since": 2.0}},
                 ]
             },
         }
@@ -39,7 +39,7 @@ class TranslateTest(unittest.TestCase):
             [
                 {"type": "thinking", "text": "bend the knees"},
                 {"type": "text", "text": "Squatting."},
-                {"type": "tool", "id": "t1", "name": "look", "input": {"since": 2.0}},
+                {"type": "tool", "id": "t1", "name": "watch", "input": {"since": 2.0}},
             ],
         )
 
@@ -151,7 +151,167 @@ for line in sys.stdin:
 """
 
 
+# Stands in for `codex exec`: says what it was given, and ends. "fail" fails, "wait" waits for Stop.
+CODEX = """
+import json, sys, time
+text = sys.stdin.read()
+print(json.dumps({"type": "thread.started", "thread_id": "s1"}), flush=True)
+if text == "wait":
+    time.sleep(20)
+if text == "fail":
+    print(json.dumps({"type": "turn.failed", "error": {"message": "out of credit"}}), flush=True)
+    sys.exit(1)
+seen = open(sys.argv[2]).read() if sys.argv[2] else "no picture"
+said = "|".join([text, seen, "resumed " + sys.argv[1]])
+print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "id": "1", "text": said}}), flush=True)
+print(json.dumps({"type": "turn.completed"}), flush=True)
+"""
+
+# Stands in for `agy acp`, in the same way; "tool" asks to use one of the robot's tools and then a shell.
+ACP = """
+import base64, json, sys
+def send(**message): print(json.dumps(message), flush=True)
+def say(kind, **more): send(method="session/update", params={"update": {"sessionUpdate": kind, **more}})
+def ask(name, given):
+    options = [{"optionId": "y", "kind": "allow_once"}, {"optionId": "n", "kind": "reject_once"}]
+    send(id="q", method="session/request_permission", params={"toolCall": {"name": name, "rawInput": given}, "options": options})
+    return json.loads(sys.stdin.readline())["result"]["outcome"]["optionId"]
+offered = [{"id": "model", "options": [{"value": "gemini-4-hydrogen"}]}, {"id": "thought_level", "options": [{"value": "low"}, {"value": "high"}]}]
+set_to, how = {}, ""
+for line in sys.stdin:
+    m = json.loads(line); method, p = m["method"], m["params"]
+    reply = {}
+    if method in ("session/new", "session/resume"):
+        how, reply = method[8:], {"sessionId": "s1", "configOptions": offered}
+    elif method == "session/set_config_option":
+        set_to[p["configId"]] = p["value"]
+    elif method == "session/prompt":
+        text = p["prompt"][0]["text"]
+        seen = [base64.b64decode(part["data"]).decode() for part in p["prompt"] if part["type"] == "image"]
+        if text == "fail":
+            send(id=m["id"], error={"code": 1, "message": "out of credit"}); continue
+        if text == "wait":
+            assert json.loads(sys.stdin.readline())["method"] == "session/cancel"
+        elif text == "tool":
+            text = ask("call_mcp_tool", {"ServerName": "robot_1", "ToolName": "watch"}) + ask("run_command", {"Command": "ls"})
+            say("tool_call_update", toolCallId="t", name="call_mcp_tool", status="completed",
+                rawInput={"ServerName": "robot_1", "ToolName": "watch", "Arguments": {"camera": "head"}},
+                content=[{"content": {"type": "text", "text": "now 1.0 s."}}])
+        said = "|".join([text, *(seen or ["no picture"]), how, set_to["thought_level"]])
+        for part in (said[:3], said[3:]): say("agent_message_chunk", content={"type": "text", "text": part})
+    if "id" in m: send(id=m["id"], result=reply)
+"""
+
+
+class CodexStandIn(Codex):
+    def command(self, prompt, url, resume=None, keep=False, picture=None):
+        return [sys.executable, "-c", CODEX, str(resume), str(picture or "")]
+
+
+class AntigravityStandIn(Antigravity):
+    def session_command(self):
+        return [sys.executable, "-c", ACP]
+
+
+class TurnAgentTest(unittest.TestCase):
+    def start(self, agent, kind, resume=None):
+        """The agent, with a watch it can be given: two glimpses, then the file is saved."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        glimpses = [["now 1.0 s.", Jpeg(b"one")], ["now 2.0 s.", Jpeg(b"two")]]
+        self.tools = SimpleNamespace(watching=None)
+
+        def glimpse():
+            if not glimpses:
+                self.tools.watching = None
+                return None
+            return glimpses.pop(0)
+
+        self.tools.glimpse, self.feed = glimpse, Feed()
+        started = agent(kind, "", Path(folder.name), self.feed, self.tools, resume)
+        self.addCleanup(started.close)
+        return started
+
+    def ask(self, agent, prompt, watch=False, stop=False):
+        """What the page shows of it, until the agent is idle again."""
+        before = len(self.feed.events)
+        with agent.lock:  # it takes the request first, and calls watch() in that turn
+            agent.waiting.append(prompt)
+            self.tools.watching = object() if watch else None
+        if stop:
+            self.until(lambda: agent.session)
+            time.sleep(0.2)
+            agent.interrupt()
+        self.until(lambda: any(event["type"] in ("done", "stopped") for event in self.feed.events[before:]))
+        self.until(lambda: self.feed.status["agent"] == "idle")
+        return [(event["type"], event.get("text", event.get("input"))) for event in self.feed.events[before:]]
+
+    def until(self, true):
+        deadline = time.monotonic() + 10
+        while not true():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.005)
+
+    def test_codex_watches(self):
+        agent = self.start(CodexAgent, CodexStandIn("gpt-6.3-astra", "low"))
+        self.assertEqual(self.ask(agent, "Wave.", watch=True), [
+            ("text", "Wave.|no picture|resumed None"), ("text", "now 1.0 s.|one|resumed s1"),
+            ("text", "now 2.0 s.|two|resumed s1"), ("done", None),
+        ])  # fmt: skip
+
+    def test_antigravity_watches_in_one_session(self):
+        agent = self.start(AntigravityAgent, AntigravityStandIn("gemini-4-hydrogen", "max"))  # it offers no "max"
+        self.assertEqual(self.ask(agent, "Wave.", watch=True), [
+            ("text", "Wave.|no picture|new|high"), ("text", "now 1.0 s.|one|new|high"),
+            ("text", "now 2.0 s.|two|new|high"), ("done", None),
+        ])  # fmt: skip
+        agent = self.start(AntigravityAgent, AntigravityStandIn("gemini-4-hydrogen", "low"), resume="s1")
+        self.assertEqual(self.ask(agent, "Squat.")[0], ("text", "Squat.|no picture|resume|low"))
+
+    def test_a_problem_ends_the_watch(self):
+        for agent, kind in ((CodexAgent, CodexStandIn("gpt-6.3-astra")), (AntigravityAgent, AntigravityStandIn("gemini-4-hydrogen"))):
+            shown = self.ask(self.start(agent, kind), "fail", watch=True)
+            self.assertEqual([each[0] for each in shown], ["problem", "done"])
+            self.assertIn("out of credit", shown[0][1])
+            self.assertIsNone(self.tools.watching)
+
+    def test_stop_ends_the_turn_and_the_watch(self):
+        for agent, kind in ((CodexAgent, CodexStandIn("gpt-6.3-astra", "low")), (AntigravityAgent, AntigravityStandIn("gemini-4-hydrogen", "low"))):
+            started = self.start(agent, kind)
+            self.assertIn(("stopped", None), self.ask(started, "wait", watch=True, stop=True))
+            self.assertIsNone(self.tools.watching)
+            self.assertIn("Go on.", self.ask(started, "Go on.")[0][1])  # and the next request is answered
+
+    def test_antigravity_may_use_the_robot_and_its_folder_only(self):
+        agent = self.start(AntigravityAgent, AntigravityStandIn("gemini-4-hydrogen", "low"))
+        shown = self.ask(agent, "tool")
+        self.assertEqual(shown[0], ("tool", {"camera": "head"}))
+        self.assertTrue(shown[2][1].startswith("yn|"))  # the robot's tool: yes; a shell: no
+        kind, here = Antigravity("gemini-4-hydrogen"), Path("/tmp/agent")
+        kept = Path.home() / ".gemini" / "antigravity-cli"
+        for name, path, allowed in (
+            ("write_file", here / "motion.traj", True), ("write_file", here / ".." / "other", False),
+            ("read_file", kept / "brain" / "s1" / "x", True), ("read_file", kept / "brain" / "s2" / "x", False),
+            ("write_file", kept / "mcp" / "x", False), ("read_file", Path.home() / ".ssh" / "id", False),
+        ):  # fmt: skip
+            self.assertEqual(kind.allows({"name": name, "rawInput": {"Path": str(path)}}, "s1", here), allowed, path)
+
+
 class WatchTest(unittest.TestCase):
+    def test_a_turn_that_fails_ends_the_watch(self):
+        class Kind(ClaudeCode):
+            def command(self, prompt, url, resume=None):
+                return [sys.executable, "-c", ECHO.replace('"type": "result"', '"type": "result", "is_error": True')]
+
+        tools, feed = SimpleNamespace(watching=object(), glimpse=lambda: ["now 1.0 s."]), Feed()
+        with tempfile.TemporaryDirectory() as folder:
+            agent = Agent(Kind("claude-opus-5-6"), "", Path(folder), feed, tools)
+            self.addCleanup(agent.close)
+            deadline = time.monotonic() + 10
+            while tools.watching and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertIsNone(tools.watching)
+
     def test_each_turn_that_ends_is_answered_with_a_glimpse_until_the_watch_ends(self):
         class Kind(ClaudeCode):
             def command(self, prompt, url, resume=None):

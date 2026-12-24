@@ -18,31 +18,28 @@ INSTRUCTIONS = (
     "Call instructions() first, before anything else, and follow its rules exactly. You "
     "control a simulated humanoid robot in a world that runs in real time and never pauses. "
     "You move it by writing joint angles over time into a motion file (saving it is acting), "
-    "you see with look (through your own eyes, or from outside if you choose), clock() tells "
-    "the time, body() describes your body. "
+    "you see by watching: call watch() the moment you have saved. "
+    "clock() tells the time, body() describes your body. "
     "Nothing tells you when something goes wrong; you compare and correct."
 )
 
-LOOK = (
-    "Return what happened after sim time `since`, as it is now: for every 0.1 s the angle "
-    "each joint's motor was aiming for and the angle it really reached (degrees), touch, "
-    "notes on saved motion files, and up to 6 frames from the camera you choose: "
-    "`camera=\"head\"` (your own eyes, the default) or `camera=\"outside\"` (a third-person "
-    "view of your whole body). `zoom` (1 to 3) zooms the outside camera in from its next frame, and it stays until you change it; the head camera has no zoom. Without `since`, only the current moment and the latest frame. Returns at once; the world keeps running. "
-    "`command` is the user's request you are working on, word for word; pass it on your "
-    "first look for each new request. `fingers` adds the finger joints to this reply."
+WATCH = (
+    "See the present: this moment, with the latest picture. For every joint the angle its motor "
+    "is aiming for and the angle it is really at (degrees), touch, balance, and what became of "
+    "the last saved motion file. "
+    "`camera` is \"head\" (your own eyes, the default) or \"outside\" (a third-person view of "
+    "your whole body). `zoom` (1 to 3) zooms the outside camera from its next picture until you "
+    "change it; your eyes have no zoom. `fingers` adds the finger joints. `command` is the user's "
+    "request, word for word; pass it once for each new request."
+)
+WATCH_MODE = (
+    " This also puts you into watch mode: end your turn, and what you feel and see from here on "
+    "reaches you by itself, again and again, until you save the motion file or call watch(on=False)."
 )
 
 
 def _to_content(reply: Reply) -> list:
     return [Image(data=part.data, format="jpeg") if isinstance(part, Jpeg) else part for part in reply]
-
-
-WATCH = (
-    "Get into watch mode: call it the moment you are done writing, then end your turn. What you "
-    "feel and see then reaches you by itself, again and again, until you save the motion file or "
-    "call watch(on=False). `camera` is \"head\" (your own eyes, the default) or \"outside\"."
-)
 
 
 def build_server(tools: Tools, watch: bool = False) -> MCPServer:
@@ -79,29 +76,21 @@ def build_server(tools: Tools, watch: bool = False) -> MCPServer:
         must happen at an exact time; a new motion that starts with a bare @ needs no time."""
         return answer("clock()", lambda: [tools.clock()])
 
-    @server.tool(structured_output=False, description=LOOK)
-    async def look(
+    @server.tool(name="watch", structured_output=False, description=WATCH + (WATCH_MODE if watch else ""))
+    async def present(
         ctx: Context,
-        since: float | None = None,
-        command: str = "",
-        fingers: bool = False,
+        on: bool = True,
         camera: str = "head",
         zoom: float | None = None,
+        fingers: bool = False,
+        command: str = "",
     ) -> list:
-        label = "look()" if since is None else f"look(since={since:g})"
-        if camera != "head":
-            label += f" camera={camera}"
+        label = f"watch(camera={camera})" if on else "watch(on=False)"
         if zoom is not None:
             label += f" zoom={zoom}"
         if command:
             label += f" {command!r}"
-        return _to_content(answer(label, lambda: tools.look(since, command, fingers, camera, zoom)))
-
-    if watch:
-
-        @server.tool(name="watch", structured_output=False, description=WATCH)
-        async def get_into_watch_mode(ctx: Context, on: bool = True, camera: str = "head") -> list:
-            return answer(f"watch(on={on}) camera={camera}", lambda: [tools.watch(on, camera)])
+        return _to_content(answer(label, lambda: tools.watch(on, camera, zoom, fingers, command)))
 
     return server
 

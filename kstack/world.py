@@ -8,7 +8,7 @@ file are said aloud when their row's time comes, and a note says so too.
 
 Every 0.1 s it records what the body sensed next to what the motors were aiming
 for, and every 0.25 s a frame from each camera, the head and the outside one, which the
-agent may zoom. The last ten minutes stay in memory for `look`; everything goes to the rollout as it happens.
+agent may zoom. Only the last minute stays in memory, for the next glimpse; everything goes to the rollout as it happens.
 
 The sim runs on one thread (the main one, which owns the viewer and the
 renderer). `view` may be called from any other.
@@ -40,7 +40,7 @@ from .body import (
 
 LOG_PERIOD = 0.1  # seconds between recorded moments, and between looks at the motion file
 FRAME_PERIOD = 0.25  # seconds between frames from each camera
-KEEP_SECONDS = 600  # how much of the past stays in memory for `look`
+KEEP_SECONDS = 60  # how much stays in memory: enough to cover the longest turn between two glimpses
 MAX_CATCH_UP_SECONDS = 0.1  # if the sim falls further behind the wall clock, it lets go
 JPEG_QUALITY = 75
 
@@ -75,10 +75,9 @@ class Note:
 
 @dataclass(frozen=True)
 class View:
-    """What happened after some time, as `look` hands it over."""
+    """What happened after some time, as `watch` and `glimpse` hand it over."""
 
     now: float
-    oldest: float  # the earliest moment still in memory
     moments: list[Moment]
     frames: list[Frame]
     notes: list[Note]
@@ -86,7 +85,7 @@ class View:
 
 
 class World:
-    def __init__(self, body: Body, motion_file: Path, objects: tuple[str, ...] = (), rollout=None, voice=None):
+    def __init__(self, body: Body, motion_file: Path, objects: tuple[str, ...] = (), rollout=None, voice=None, keep: float = KEEP_SECONDS):
         self.body = body
         self.model = body.model
         self.data = mujoco.MjData(self.model)
@@ -101,11 +100,11 @@ class World:
         dt = self.model.opt.timestep
         self._steps_per_log = round(LOG_PERIOD / dt)
         self._steps_per_frame = round(FRAME_PERIOD / dt)
-        self.moments: deque[Moment] = deque(maxlen=round(KEEP_SECONDS / LOG_PERIOD))
-        self.frames: deque[Frame] = deque(maxlen=round(KEEP_SECONDS / FRAME_PERIOD) * len(CAMERAS))
-        self.notes: deque[Note] = deque(maxlen=round(KEEP_SECONDS / LOG_PERIOD))
+        self.moments: deque[Moment] = deque(maxlen=round(keep / LOG_PERIOD))
+        self.frames: deque[Frame] = deque(maxlen=round(keep / FRAME_PERIOD) * len(CAMERAS))
+        self.notes: deque[Note] = deque(maxlen=round(keep / LOG_PERIOD))
         self._renderer = None
-        self.outside_zoom = 1.0  # set by the agent's look; applies from the next frame
+        self.outside_zoom = 1.0  # set by the agent's watch; applies from the next frame
         self._outside_id = self.model.camera(OUTSIDE_CAMERA).id
         self._frame_zoom = 1.0  # the zoom the outside camera's frames are taken at
         self._channel_names = [c.name for c in body.channels]
@@ -184,7 +183,11 @@ class World:
                 frames += [f for f in latest if not any(g.camera == f.camera for g in frames)]
                 notes = [n for n in self.notes if n.time > after]
             end = self._plan_end if self._plan_end is not None and self._plan_end > now else None
-            return View(now, self.moments[0].time, moments, frames, notes, end)
+            return View(now, moments, frames, notes, end)
+
+    def has_checked(self, saved: tuple[int, int] | None) -> bool:
+        """Whether this save of the motion file (its time and size) has been taken or refused yet."""
+        return self._settled and self._stamp == saved
 
     def file_note(self) -> Note | None:
         """What became of the last motion file that was saved."""

@@ -25,7 +25,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ROBOT_TOOLS = ("instructions", "body", "look", "clock")
+ROBOT_TOOLS = ("instructions", "body", "watch", "clock")
 # A Claude Code session sets CLAUDE* variables for the programs it starts. When
 # kbench itself runs inside one, they must not reach the agent, which is a
 # session of its own. Only those saying where Claude Code keeps its login stay.
@@ -47,6 +47,7 @@ class Report:
     usage: dict = field(default_factory=dict)  # tokens per message, as each began
     tools: Counter = field(default_factory=Counter)  # tool calls by name
     text: list = field(default_factory=list)  # a message still coming, in pieces
+    thinking: list = field(default_factory=list)  # the same for its thinking
 
     def tokens(self) -> dict:
         """Tokens used: the agent's own total, or, if it was stopped first, its messages
@@ -79,13 +80,12 @@ class ClaudeCode:
         go on as `resume` with another model or effort."""
         robot = {"mcpServers": {"robot": {"type": "http", "url": url}}}
         start = ["claude", "-p", prompt] if prompt is not None else ["claude", "-p", "--input-format", "stream-json", "--replay-user-messages"]
-        tools = ROBOT_TOOLS if prompt is not None else (*ROBOT_TOOLS, "watch")
         command = [
             *start,
             "--model", self.model,
             "--mcp-config", json.dumps(robot), "--strict-mcp-config",
             "--tools", "Read,Edit,Write",  # no shell
-            "--allowedTools", ",".join(f"mcp__robot__{tool}" for tool in tools),
+            "--allowedTools", ",".join(f"mcp__robot__{tool}" for tool in ROBOT_TOOLS),
             "--permission-mode", "acceptEdits",  # edits in its own folder go through, anything outside is refused
             "--setting-sources", "project,local",  # not the user's own settings
             # nothing carries over between trials; thinking comes as readable summaries, not blanks
@@ -178,10 +178,12 @@ class Codex:
 
     name = "codex"
 
-    def command(self, prompt: str, url: str, resume: str | None = None, keep: bool = False) -> list[str]:
-        """The agent, told `prompt`, with the robot's server at `url` and nothing else. It
-        answers one request and exits; with `keep` it saves its session, which the next
-        request goes on with as `resume`."""
+    def command(
+        self, prompt: str, url: str, resume: str | None = None, keep: bool = False, picture: Path | None = None
+    ) -> list[str]:
+        """The agent, told `prompt` ("-": what comes on its input), with the robot's server at
+        `url` and nothing else. It answers one request and exits; with `keep` it saves its
+        session, which the next request goes on with as `resume`. It sees `picture` with the prompt."""
         settings = {
             "mcp_servers.robot.url": url,
             "mcp_servers.robot.required": True,  # no robot, no session
@@ -202,6 +204,8 @@ class Codex:
             command += ["-c", f"{key}={json.dumps(value)}"]
         for feature in CODEX_OFF:
             command += ["--disable", feature]
+        if picture:
+            command += ["--image", str(picture)]
         return [*command, "--", *([resume] if resume else []), prompt]
 
     def env(self) -> dict[str, str]:
@@ -301,6 +305,58 @@ class Antigravity:
             command += ["--conversation", resume]
         return command
 
+    def session_command(self) -> list[str]:
+        """The agent as one conversation kept open, spoken to in the Agent Client Protocol: the
+        only way it takes pictures. The robot's server is named when the session starts."""
+        return ["agy", "acp", "--agent", "kstack"]
+
+    def allows(self, call: dict, session: str, folder: Path) -> bool:
+        """Whether it may make a tool call it asks about: the robot's tools, files in its own
+        folder, and what the CLI itself keeps for it (the tools' descriptions, long replies)."""
+        given = call.get("rawInput") or {}
+        if call.get("name") == "call_mcp_tool":
+            return str(given.get("ServerName", "")).startswith("robot")
+        if call.get("name") not in AGY_TOOLS or not given.get("Path"):
+            return False
+        path, kept = Path(given["Path"]).resolve(), Path.home().resolve() / ".gemini" / "antigravity-cli"
+        if path.is_relative_to(folder.resolve()):
+            return True
+        return call["name"] == "read_file" and any(path.is_relative_to(kept / part) for part in ("mcp", f"brain/{session}"))
+
+    def read_update(self, update: dict, report: Report) -> list[dict]:
+        """Take in one update of an open session; return what the page shows of it."""
+        kind = update.get("sessionUpdate")
+        if kind == "agent_message_chunk":
+            out = _thought(report)
+            report.text.append((update.get("content") or {}).get("text") or "")
+            return out
+        if kind == "agent_thought_chunk":
+            report.thinking.append((update.get("content") or {}).get("text") or "")
+        elif kind == "tool_call_update" and update.get("status") in ("completed", "failed"):
+            failed = update["status"] == "failed"
+            texts, pictures = [], []
+            for each in update.get("content") or []:
+                part = each.get("content") or {}
+                if part.get("type") == "text":
+                    texts.append(part.get("text") or "")
+                elif part.get("type") == "image":
+                    pictures.append({"type": "image", "data": part.get("data")})
+            if not texts and isinstance(update.get("rawOutput"), str):
+                texts = [update["rawOutput"]]
+            given = update.get("rawInput") or {}
+            if str(given.get("ServerName", "")).startswith("robot"):  # the CLI adds letters of its own
+                given = {**given, "ServerName": "robot"}
+            info = {"name": update.get("name"), "parameters": given}
+            step = {"conversation_id": "", "step_index": update.get("toolCallId"), "tool_info": info}
+            shown, _ = self._tool(step, report)
+            parts = [{"type": "text", "text": "\n".join(texts)}, *pictures]
+            return self.end(report) + [shown, _result(shown["id"], parts, failed)]
+        return []
+
+    def end(self, report: Report) -> list[dict]:
+        """What it thought and said that has not been shown yet."""
+        return _thought(report) + _said(report)
+
     def env(self) -> dict[str, str]:
         return dict(os.environ)
 
@@ -370,6 +426,11 @@ def _said(report: Report) -> list[dict]:
         return []
     report.said = text
     return [{"type": "text", "text": text}]
+
+
+def _thought(report: Report) -> list[dict]:
+    text, report.thinking = "".join(report.thinking), []
+    return [{"type": "thinking", "text": text}] if text.strip() else []
 
 
 def _result(number, parts: list[dict], error: bool) -> dict:
