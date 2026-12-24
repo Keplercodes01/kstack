@@ -57,7 +57,7 @@ THE RULES
 
 HOW TO WORK
 1. Call watch() to see where your body is and, through your eyes or from outside, what is around you. Nothing tells you where things are; you find out by watching.
-2. Move right away, before you read or plan anything more: {first}. It listed your joints by name with their angles, which is enough for it. While it plays, call body() once. It describes your body: every link, joint axis and limit, the motors, the touch patches and the camera. Look things up in it when you need them.
+2. Move right away, before you read or plan anything more: {first}. watch() listed your joints by name with their angles, which is enough for it. While it plays, call body() once. It describes your body: every link, joint axis and limit, the motors, the touch patches and the camera. Look things up in it when you need them.
 {stance}{plan}. Plan the whole task roughly in your head, then write it into the motion file a part at a time, each starting with a new @, and save. Rough is fine: you will correct it as it plays.
 {watch}. {loop}
 
@@ -266,10 +266,12 @@ class Tools:
         if self.rollout:
             self.rollout.note_command(command, view.now)
         joints = None if fingers else self._body_joints
-        lines = _heading(view)
-        note = self.world.file_note()
-        if note:
-            lines.append(f"# {note.time:.1f} {note.text}")
+        if self.world.has_checked(saved):
+            lines, note = _heading(view), self.world.file_note()
+            if note:
+                lines.append(f"# {note.time:.1f} {note.text}")
+        else:  # what the world knows is about the file before this one
+            lines = [f"now {view.now:.1f} s.", "The motion file you just saved goes into effect in a moment."]
         lines.append(self._rows(view.moments, [], joints))
         if self.live:
             self.watching = Watch(camera, view.now, saved, joints, view.moments[-1])

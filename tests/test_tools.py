@@ -208,7 +208,9 @@ class WatchMode(ToolsTest):
 
     def test_a_save_just_before_the_watch_is_told_in_it(self):
         self.motion.write_text("@\n+0.5 right_elbow 40\n")
-        self.tools.watch()  # before the world has taken the file
+        present = text_of(self.tools.watch())  # before the world has taken the file
+        self.assertIn("goes into effect in a moment", present)
+        self.assertNotIn("No rows still to come", present)
         self.world.advance(1.0)
         self.assertIn("motion file in effect", self.tools.glimpse()[0])
         self.assertIn("motion file in effect", self.tools.watch()[0])  # and when it was taken before the call

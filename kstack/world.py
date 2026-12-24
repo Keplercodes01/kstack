@@ -185,6 +185,10 @@ class World:
             end = self._plan_end if self._plan_end is not None and self._plan_end > now else None
             return View(now, moments, frames, notes, end)
 
+    def has_checked(self, saved: tuple[int, int] | None) -> bool:
+        """Whether this save of the motion file (its time and size) has been taken or refused yet."""
+        return self._settled and self._stamp == saved
+
     def file_note(self) -> Note | None:
         """What became of the last motion file that was saved."""
         with self.lock:
