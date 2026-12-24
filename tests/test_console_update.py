@@ -125,7 +125,7 @@ class OfferTest(unittest.TestCase):
     """The console's side: it asks GitHub every time the page is opened, and the page's answer counts."""
 
     def setUp(self):
-        for patcher in (mock.patch.object(main, "build_server"), mock.patch.object(main, "start_in_background"), mock.patch.object(main, "_wait_for"), mock.patch("builtins.print")):
+        for patcher in (mock.patch.object(main, "build_server"), mock.patch.object(main, "start_in_background"), mock.patch.object(main, "wait_for"), mock.patch("builtins.print")):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.console = main.Console({}, Path("unused"))

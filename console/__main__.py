@@ -5,7 +5,7 @@
 It starts the world and opens the page. The world runs from then on and never
 pauses. Each request on the page goes to the same agent conversation (Claude
 Code, Codex or Antigravity, whichever runs the model picked, with your own login,
-launched the way kbench launches it, in its own folder outside the repository),
+launched as agents.py says, in its own folder outside the repository),
 so the robot and the agent both remember what came before. Stop interrupts the
 agent; the world runs on. New world is the only reset. Ctrl-C quits.
 `--host 0.0.0.0` lets others on the same network open the page. Installed from GitHub,
@@ -37,8 +37,6 @@ from importlib import metadata
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from kbench.agents import Antigravity, ClaudeCode, Codex, Report, agent_for
-from kbench.run import HOST, STOP_GRACE, _empty, _free_port, _stop, _tail, _wait_for
 from kstack.__main__ import add_robot_arguments
 from kstack.body import load_body
 from kstack.robots import ROBOTS, pick
@@ -48,6 +46,20 @@ from kstack.tools import MOTION_FILE, Jpeg, Refused, Reply, Tools
 from kstack.voice import DEFAULT_VOICE, voice, voices
 from kstack.world import World
 
+from .agents import (
+    HOST,
+    STOP_GRACE,
+    Antigravity,
+    ClaudeCode,
+    Codex,
+    Report,
+    agent_for,
+    empty,
+    free_port,
+    stop,
+    tail,
+    wait_for,
+)
 from .app import APP, make_app
 from .update import choose as choose_updates, install, newer, outcome, page_is_open
 from .video import Video
@@ -196,12 +208,12 @@ class Agent:
 
     def close(self) -> None:
         self.muted = True
-        _stop(self.process)
+        stop(self.process)
         for reader in self.readers:
             reader.join(timeout=STOP_GRACE)
 
     def problem(self) -> str:
-        return _tail(self.errors)
+        return tail(self.errors)
 
     @property
     def session(self) -> str | None:
@@ -332,13 +344,13 @@ class TurnAgent:
             self.waiting.clear()
             process = self.process
         if process:
-            _stop(process)
+            stop(process)
         self.worker.join(timeout=STOP_GRACE)
 
     def problem(self) -> str:
         if self.reader:
             self.reader.join(timeout=STOP_GRACE)  # it has ended: all it said is there soon
-        return _tail(self.errors)
+        return tail(self.errors)
 
     def _work(self) -> None:
         """Give it its messages, one after the other, for as long as it lives."""
@@ -392,7 +404,7 @@ class TurnAgent:
             if self.stopped:
                 self._cancel()
         if self.muted:
-            _stop(process)
+            stop(process)
         return process
 
     def _show(self, events: list[dict]) -> None:
@@ -545,9 +557,9 @@ class Console:
         self.video = Video()
         self.commands: queue.Queue[tuple] = queue.Queue()
         self.current = Current()
-        self.port = _free_port()
+        self.port = free_port()
         start_in_background(build_server(self.current, watch=True), HOST, self.port)
-        _wait_for(self.port)
+        wait_for(self.port)
         self.world: World | None = None
         self.voice = voice()  # the robot's, one for every world
         self.agent: Agent | TurnAgent | None = None
@@ -562,7 +574,7 @@ class Console:
         self._forget()
         self.current.tools = None
         self.video.close()
-        _empty(self.folder)
+        empty(self.folder)
         robot, hands, form = (self.choice[key] for key in ("robot", "hands", "body"))
         scene = load_scene(scene_file(self.choice["world"]))
         body = load_body(scene.build, full=form == "full", robot=robot, hands=hands)

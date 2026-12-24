@@ -1,9 +1,9 @@
-"""The agents kbench can run: Claude Code, Codex and Antigravity, each with any of its models.
+"""The agents that can drive the robot: Claude Code, Codex and Antigravity, each with any of its models.
 
-Every agent runs in its own folder outside kstack and kbench and reaches the
+Every agent runs in its own folder outside kstack and reaches the
 robot only through the MCP server. It has no shell: it reads and edits files
 in its own folder and nothing else. So it works out its kinematics on the fly,
-and it cannot read the scene file or kbench's checks. Each runs on its user's own
+and it cannot read the scene file. Each runs on its user's own
 login (a Claude, ChatGPT or Google subscription), with none of the user's own
 settings and no memory.
 
@@ -20,14 +20,23 @@ shows it) and `forget` (delete a conversation it saved).
 
 import json
 import os
+import shutil
+import signal
+import socket
 import subprocess
+import time
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from kstack.server import port_is_free
+
+HOST = "127.0.0.1"
+FIRST_PORT = 8766  # kstack serve takes 8765
+STOP_GRACE = 5.0  # seconds a stopped agent gets to exit before it is killed
 ROBOT_TOOLS = ("instructions", "body", "watch", "clock")
 # A Claude Code session sets CLAUDE* variables for the programs it starts. When
-# kbench itself runs inside one, they must not reach the agent, which is a
+# kstack itself runs inside one, they must not reach the agent, which is a
 # session of its own. Only those saying where Claude Code keeps its login stay.
 KEEP_ENV = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
 
@@ -445,3 +454,44 @@ def _tokens(usages) -> dict:
     for usage in usages:
         total.update({key: value for key, value in usage.items() if key.endswith("tokens") and isinstance(value, int)})
     return dict(total)
+
+
+def empty(folder: Path) -> None:
+    """Start the agent's folder empty: nothing from an earlier trial carries over."""
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+
+
+def free_port() -> int:
+    port = FIRST_PORT
+    while not port_is_free(HOST, port):
+        port += 1
+    return port
+
+
+def wait_for(port: int, timeout: float = 10.0) -> None:
+    """Until the robot's server answers: an agent that finds no server gets no robot."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection((HOST, port), timeout=0.2):
+                return
+        except OSError:
+            time.sleep(0.05)
+    raise RuntimeError(f"the robot's server did not start on port {port}")
+
+
+def stop(process: subprocess.Popen) -> None:
+    """Interrupt the agent as Ctrl-C would, so it still reports what it used; kill it if it lingers."""
+    if process.poll() is None:
+        process.send_signal(signal.SIGINT)
+        try:
+            process.wait(timeout=STOP_GRACE)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def tail(lines: list[str], chars: int = 500) -> str:
+    return "".join(lines).strip()[-chars:] or "no output"

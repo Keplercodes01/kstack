@@ -13,7 +13,7 @@ import tomllib
 from pathlib import Path
 
 from console.__main__ import MODELS, PAGE, Agent, AntigravityAgent, CodexAgent, Feed, from_our_page, handler, version
-from kbench.agents import Antigravity, ClaudeCode, Codex, Report, agent_for
+from console.agents import Antigravity, ClaudeCode, Codex, Report, agent_for
 from kstack.tools import Jpeg
 
 
