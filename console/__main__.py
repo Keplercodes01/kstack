@@ -62,7 +62,7 @@ from .agents import (
 )
 from .app import APP, make_app
 from .update import choose as choose_updates, install, newer, outcome, page_is_open
-from .video import Video
+from .video import VIEWS, Video
 
 PAGE = Path(__file__).with_name("page.html")
 PYPROJECT = Path(__file__).parent.parent / "pyproject.toml"
@@ -630,6 +630,8 @@ class Console:
                 self.agent.interrupt()
             elif command == "zoom":
                 self.video.zoom(args[0])
+            elif command == "view":
+                self.video.look_from(args[0])
             elif command == "voice" and self.voice:
                 self.voice.name = args[0]
             elif command == "new":
@@ -735,6 +737,12 @@ def handler(console: Console, about: dict):
                 if by not in (1, -1):
                     return self._send(400, "text/plain", b"zoom by 1 or -1")
                 console.commands.put(("zoom", by))
+            elif path == "/view":
+                view = self._asked().get("view")
+                if type(view) is not int or not 0 <= view < VIEWS:
+                    return self._send(400, "text/plain", b"no such view")
+                about["view"] = view
+                console.commands.put(("view", view))
             elif path == "/voice":
                 name = self._asked().get("voice")
                 if name is not None and name not in about["voices"]:
@@ -885,6 +893,7 @@ def main() -> int:
         "effort": args.effort, "models": models, "efforts": EFFORTS, "robots": OFFERED, "bodies": FORMS,
         "updated": updated, "version": version(),
     }  # fmt: skip
+    about["view"] = 0  # the side the page's camera looks from
     about["voices"] = voices()  # the robot's, chosen on the page; None is silent
     about["voice"] = DEFAULT_VOICE if DEFAULT_VOICE in about["voices"] else next(iter(about["voices"]), None)
     if console.voice:

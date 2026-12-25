@@ -107,7 +107,7 @@ The world starts at once and never pauses. Each request goes to the same agent c
 
 - Pick the world, the robot, its body and its hands at the top of the page. Each change starts a new world, and the suggested requests fit the world you picked.
 - Pick the model and effort for each request. Switching keeps the conversation, unless the new model runs in another CLI: then a new conversation starts, in the same world.
-- The page shows a camera that follows the robot, next to what the agent says, thinks and does: what it watched, with the pictures it saw, and its edits to the motion file. The − and + buttons on the picture zoom that camera; they change nothing the agent sees.
+- The page shows a camera that follows the robot, next to what the agent says, thinks and does: what it watched, with the pictures it saw, and its edits to the motion file. The − and + buttons on the picture zoom that camera, and the arrows at its sides turn it round the robot, 45° at a time; they change nothing the agent sees.
 - Stop interrupts the agent; the world runs on. New world is the only reset. Ctrl-C in the terminal quits.
 - `--host 0.0.0.0` lets others on your network open the page. Anyone who can open it can also send requests, on your login. Open it by this computer's address or name: requests from other websites are refused.
 
