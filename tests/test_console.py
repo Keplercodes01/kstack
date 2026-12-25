@@ -81,6 +81,23 @@ class FeedTest(unittest.TestCase):
         self.assertEqual(feed.status, {"agent": "idle", "queued": 0})
 
 
+class DoingTest(unittest.TestCase):
+    def test_the_page_is_told_what_the_agent_is_busy_with_and_since_when(self):
+        now, feed = [1.0], Feed()
+        feed.start(lambda: now[0])
+        start = {"type": "stream_event", "event": {"type": "content_block_start", "content_block": {"type": "tool_use", "name": "Edit"}}}
+        for t, event, what, since, tokens in (
+            (2.0, {"type": "system", "subtype": "status", "status": "requesting"}, "waiting for the model", 2.0, 0),
+            (3.0, {"type": "system", "subtype": "thinking_tokens", "estimated_tokens": 50}, "thinking", 3.0, 50),
+            (5.0, {"type": "system", "subtype": "thinking_tokens", "estimated_tokens": 200}, "thinking", 3.0, 200),
+            (6.0, start, "writing", 6.0, 0),
+        ):
+            now[0] = t
+            feed.do(*ClaudeCode("claude-opus-5-6").doing(event))
+            self.assertEqual(feed.doing, {"what": what, "since": since, "tokens": tokens})
+        self.assertIsNone(ClaudeCode("claude-opus-5-6").doing({"type": "result"}))
+
+
 class OtherWebsitesTest(unittest.TestCase):
     def test_only_the_page_itself_may_ask(self):
         mine = socket.gethostname()

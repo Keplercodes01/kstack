@@ -49,6 +49,7 @@ from kstack.world import World
 from .agents import (
     HOST,
     STOP_GRACE,
+    WAITING,
     Antigravity,
     ClaudeCode,
     Codex,
@@ -127,13 +128,21 @@ class Feed:
         self.world = 0  # counts worlds, so a page knows when to start over
         self.clock = lambda: None
         self.status = {"agent": "idle", "queued": 0}
+        self.doing: dict | None = None  # what the agent is busy with: what, since when, tokens thought so far
         self.update: dict | None = None  # a newer release to offer: here, latest, and whether it was accepted
 
     def start(self, clock) -> None:
         with self.changed:
             self.events, self.world, self.clock = [], self.world + 1, clock
             self.status = {"agent": "idle", "queued": 0}
+            self.doing = None
             self.changed.notify_all()
+
+    def do(self, what: str, tokens: int = 0) -> None:
+        """The agent is busy with `what`; the pages show it with their next clock."""
+        with self.changed:
+            same = self.doing and self.doing["what"] == what
+            self.doing = {"what": what, "since": self.doing["since"] if same else self.clock(), "tokens": tokens}
 
     def add(self, event: dict) -> None:
         with self.changed:
@@ -198,6 +207,7 @@ class Agent:
         return self.process.poll() is None
 
     def ask(self, prompt: str) -> None:
+        self.feed.do(WAITING)
         with self.lock:
             self._tell(prompt, priority="now")  # without it, it is read only once the step it is in ends
         self._status()
@@ -263,6 +273,9 @@ class Agent:
                 continue
             if self.muted:
                 continue
+            doing = self.kind.doing(event)
+            if doing:
+                self.feed.do(*doing)
             shown = self.kind.read(event, self.report)
             kind = event.get("type")
             if kind == "system" and event.get("subtype") == "init" and self.report.connected is False:
@@ -378,6 +391,7 @@ class TurnAgent:
             if not self.running:
                 time.sleep(WATCH_TICK)
                 continue
+            self.feed.do("working")
             self._status()
             problem = self._turn(message)
             with self.lock:
@@ -819,7 +833,7 @@ def handler(console: Console, about: dict):
                             out.append({"type": "world", **about})
                         out += feed.events[seen:]
                         seen = len(feed.events)
-                        out.append({"type": "clock", "t": feed.clock(), **feed.status, "update": feed.update if here else None})
+                        out.append({"type": "clock", "t": feed.clock(), **feed.status, "doing": feed.doing, "update": feed.update if here else None})
                     self.wfile.write("".join(f"data: {json.dumps(event)}\n\n" for event in out).encode())
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
