@@ -1,4 +1,4 @@
-<!-- The Room: a walled room, 8 x 7 m, with everything to do in it. World
+<!-- The Room: everything to do in one place, on the open floor. World
      coordinates, metres: x forward, y left, z up. A place to start stands in front
      of each part, so it can be used with the pinned upper body; with the full body
      the robot can also walk from one to another.
@@ -11,24 +11,11 @@
         start_dojo       back right: a heavy bag, a wooden dummy and a speed ball
         start_platform   front right: a step and a platform, 15 and 30 cm high
 
-     The walls are solid, but drawn only from inside: a camera behind one sees in,
-     as into a doll's house.
-
      Free bodies are logged objects; sites in the worldbody are reference points. -->
 <mujoco model="primary">
   <asset>
-    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.05 0.06 0.10" rgb2="0.01 0.01 0.03" width="128" height="768"/>
-    <texture name="boards" type="2d" builtin="checker" rgb1="0.25 0.17 0.12" rgb2="0.21 0.14 0.10" width="256" height="256" mark="edge" markrgb="0.13 0.09 0.06"/>
-    <material name="boards" texture="boards" texrepeat="4 14" specular="0.2" shininess="0.3"/>
-    <texture name="tiles" type="2d" builtin="flat" rgb1="0.13 0.20 0.24" rgb2="0.13 0.20 0.24" width="64" height="64" mark="edge" markrgb="0.07 0.11 0.13"/>
-    <material name="tiles" texture="tiles" texrepeat="1 1" specular="0"/>
     <texture name="tatami" type="2d" builtin="checker" rgb1="0.24 0.27 0.20" rgb2="0.20 0.23 0.17" width="128" height="128"/>
     <material name="tatami" texture="tatami" texrepeat="3 3"/>
-    <material name="wall" rgba="0.17 0.18 0.21 1" specular="0"/>
-    <material name="accent" rgba="0.10 0.17 0.21 1" specular="0"/>
-    <material name="trim" rgba="0.08 0.085 0.10 1" specular="0"/>
-    <material name="glass" rgba="0.07 0.12 0.26 1" specular="0" emission="0.15"/>
-    <material name="door" rgba="0.23 0.15 0.10 1"/>
     <material name="cabinet" rgba="0.12 0.14 0.17 1" specular="0.3" shininess="0.4"/>
     <material name="top" rgba="0.24 0.25 0.28 1" specular="0.6" shininess="0.7"/>
     <material name="oak" rgba="0.38 0.26 0.17 1" specular="0.2"/>
@@ -53,31 +40,10 @@
     <material name="trunk" rgba="0.45 0.27 0.15 1" specular="0.4" shininess="0.5"/>
     <material name="pale" rgba="0.62 0.45 0.27 1" specular="0.4" shininess="0.5"/>
     <material name="chain" rgba="0.75 0.77 0.80 1" specular="1" shininess="0.9"/>
-    <material name="sun" rgba="0.80 0.10 0.12 1"/>
-    <!-- One-sided sheets: drawn from inside the room, not from behind. -->
-    <mesh name="flat_1_3x3_5" inertia="shell" vertex="-1.3 -3.5 0  -1.3 3.5 0  1.3 -3.5 0  1.3 3.5 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_4x1_3" inertia="shell" vertex="-4.0 -1.3 0  -4.0 1.3 0  4.0 -1.3 0  4.0 1.3 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_0_05x3_5" inertia="shell" vertex="-0.05 -3.5 0  -0.05 3.5 0  0.05 -3.5 0  0.05 3.5 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_4x0_05" inertia="shell" vertex="-4.0 -0.05 0  -4.0 0.05 0  4.0 -0.05 0  4.0 0.05 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_1_05x0_50" inertia="shell" vertex="-1.05 -0.5 0  -1.05 0.5 0  1.05 -0.5 0  1.05 0.5 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_1_00x0_44" inertia="shell" vertex="-1.0 -0.44 0  -1.0 0.44 0  1.0 -0.44 0  1.0 0.44 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_0_02x0_05" inertia="shell" vertex="-0.02 -0.05 0  -0.02 0.05 0  0.02 -0.05 0  0.02 0.05 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_0_95x0_60" inertia="shell" vertex="-0.95 -0.6 0  -0.95 0.6 0  0.95 -0.6 0  0.95 0.6 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_0_42x0_53" inertia="shell" vertex="-0.42 -0.53 0  -0.42 0.53 0  0.42 -0.53 0  0.42 0.53 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_0_45x0_75" inertia="shell" vertex="-0.45 -0.75 0  -0.45 0.75 0  0.45 -0.75 0  0.45 0.75 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_0_40x0_33" inertia="shell" vertex="-0.4 -0.33 0  -0.4 0.33 0  0.4 -0.33 0  0.4 0.33 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_0_32x0_42" inertia="shell" vertex="-0.32 -0.42 0  -0.32 0.42 0  0.32 -0.42 0  0.32 0.42 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_0_28x0_38" inertia="shell" vertex="-0.28 -0.38 0  -0.28 0.38 0  0.28 -0.38 0  0.28 0.38 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_0_10x0_38" inertia="shell" vertex="-0.1 -0.38 0  -0.1 0.38 0  0.1 -0.38 0  0.1 0.38 0" face="0 2 3  0 3 1"/>
-    <mesh name="flat_0_25x1_85" inertia="shell" vertex="-0.25 -1.85 0  -0.25 1.85 0  0.25 -1.85 0  0.25 1.85 0" face="0 2 3  0 3 1" texcoord="0 0 0 37 5 0 5 37"/>
-    <mesh name="flat_0_42x0_42" inertia="shell" vertex="-0.42 -0.42 0  -0.42 0.42 0  0.42 -0.42 0  0.42 0.42 0" face="0 2 3  0 3 1"/>
-    <mesh name="sun" inertia="shell" vertex="0.2400 0.0000 0  0.2318 0.0621 0  0.2078 0.1200 0  0.1697 0.1697 0  0.1200 0.2078 0  0.0621 0.2318 0  0.0000 0.2400 0  -0.0621 0.2318 0  -0.1200 0.2078 0  -0.1697 0.1697 0  -0.2078 0.1200 0  -0.2318 0.0621 0  -0.2400 0.0000 0  -0.2318 -0.0621 0  -0.2078 -0.1200 0  -0.1697 -0.1697 0  -0.1200 -0.2078 0  -0.0621 -0.2318 0  -0.0000 -0.2400 0  0.0621 -0.2318 0  0.1200 -0.2078 0  0.1697 -0.1697 0  0.2078 -0.1200 0  0.2318 -0.0621 0 " face="0 1 2  0 2 3  0 3 4  0 4 5  0 5 6  0 6 7  0 7 8  0 8 9  0 9 10  0 10 11  0 11 12  0 12 13  0 13 14  0 14 15  0 15 16  0 16 17  0 17 18  0 18 19  0 19 20  0 20 21  0 21 22  0 22 23"/>
   </asset>
 
   <default>
     <default class="look"><geom type="box" contype="0" conaffinity="0" mass="0"/></default>
-    <default class="flat"><geom type="mesh" contype="0" conaffinity="0" mass="0"/></default>
-    <default class="solid"><geom type="plane" group="3"/></default>
     <default class="timber"><geom type="box" material="timber"/></default>
     <default class="oak"><geom type="box" material="oak"/></default>
     <default class="cabinet"><geom type="box" material="cabinet"/></default>
@@ -85,49 +51,14 @@
   </default>
 
   <worldbody>
-    <!-- Its own light, the same everywhere in the room, which is a dark one at night: what is there to
-         be picked up stands out against it. -->
-    <light directional="true" pos="0 0 5" dir="-0.25 -0.35 -1" diffuse="0.24 0.23 0.21" specular="0.1 0.1 0.1"/>
-    <light directional="true" pos="0 0 5" dir="0.6 0.5 -0.6" diffuse="0.06 0.06 0.07" specular="0 0 0" castshadow="false"/>
-
     <site name="start_middle" pos="0 0 0"/>
     <site name="start_kitchen" pos="3.04 0.5 0"/>
     <site name="start_living" pos="-1.2 2.62 0" euler="0 0 90"/>
     <site name="start_dojo" pos="-2.3 -1.85 0" euler="0 0 180"/>
     <site name="start_platform" pos="2.0 -1.45 0" euler="0 0 -90"/>
 
-    <!-- The floor and the walls, 2.6 m high, with a skirting board. -->
-    <geom name="floor" type="plane" size="4 3.5 0.05" material="boards"/>
-    <geom name="wall_front" class="solid" size="1.3 3.5 0.05" pos="4 0 1.3" euler="0 -90 0"/>
-    <geom class="flat" mesh="flat_1_3x3_5" pos="4 0 1.3" euler="0 -90 0" material="wall"/>
-    <geom name="wall_back" class="solid" size="1.3 3.5 0.05" pos="-4 0 1.3" euler="0 90 0"/>
-    <geom class="flat" mesh="flat_1_3x3_5" pos="-4 0 1.3" euler="0 90 0" material="accent"/>
-    <geom name="wall_left" class="solid" size="4 1.3 0.05" pos="0 3.5 1.3" euler="90 0 0"/>
-    <geom class="flat" mesh="flat_4x1_3" pos="0 3.5 1.3" euler="90 0 0" material="wall"/>
-    <geom name="wall_right" class="solid" size="4 1.3 0.05" pos="0 -3.5 1.3" euler="-90 0 0"/>
-    <geom class="flat" mesh="flat_4x1_3" pos="0 -3.5 1.3" euler="-90 0 0" material="wall"/>
-    <geom class="flat" mesh="flat_0_05x3_5" pos="3.995 0 0.05" euler="0 -90 0" material="trim"/>
-    <geom class="flat" mesh="flat_0_05x3_5" pos="-3.995 0 0.05" euler="0 90 0" material="trim"/>
-    <geom class="flat" mesh="flat_4x0_05" pos="0 3.495 0.05" euler="90 0 0" material="trim"/>
-    <geom class="flat" mesh="flat_4x0_05" pos="0 -3.495 0.05" euler="-90 0 0" material="trim"/>
-
-    <!-- The door, two windows and two pictures, flat on the walls. -->
-    <geom class="flat" mesh="flat_1_05x0_50" pos="3.994 -2.3 1.05" euler="0 -90 0" material="trim"/>
-    <geom class="flat" mesh="flat_1_00x0_44" pos="3.992 -2.3 1.00" euler="0 -90 0" material="door"/>
-    <geom class="flat" mesh="flat_0_02x0_05" pos="3.990 -1.98 1.00" euler="0 -90 0" material="steel"/>
-    <geom class="flat" mesh="flat_0_95x0_60" pos="1.5 3.494 1.55" euler="90 0 0" material="trim"/>
-    <geom class="flat" mesh="flat_0_42x0_53" pos="1.05 3.492 1.55" euler="90 0 0" material="glass"/>
-    <geom class="flat" mesh="flat_0_42x0_53" pos="1.95 3.492 1.55" euler="90 0 0" material="glass"/>
-    <geom class="flat" mesh="flat_0_45x0_75" pos="3.994 0.5 1.80" euler="0 -90 0" material="trim"/>
-    <geom class="flat" mesh="flat_0_40x0_33" pos="3.992 0.14 1.80" euler="0 -90 0" material="glass"/>
-    <geom class="flat" mesh="flat_0_40x0_33" pos="3.992 0.86 1.80" euler="0 -90 0" material="glass"/>
-    <geom class="flat" mesh="flat_0_32x0_42" pos="-3.994 1.7 1.65" euler="0 90 0" material="trim"/>
-    <geom class="flat" mesh="flat_0_28x0_38" pos="-3.992 1.7 1.65" euler="0 90 0" material="cushion"/>
-    <geom class="flat" mesh="flat_0_10x0_38" pos="-3.990 1.7 1.47" euler="0 90 0" material="fabric"/>
-
     <!-- KITCHEN. In this frame the robot is at the origin, facing +x. The counter's
          edge is 32 cm ahead of it. -->
-    <geom class="flat" mesh="flat_0_25x1_85" pos="3.996 0.75 1.05" euler="0 -90 0" material="tiles"/>
     <frame pos="3.04 0.5 -0.06">
       <!-- The top, with a hole for the sink. -->
       <geom name="counter" class="top" size="0.32 1.12 0.02" pos="0.64 -0.48 0.84"/>
@@ -279,7 +210,7 @@
       <geom type="capsule" fromto="-0.105 0.02 0.034 -0.225 0.07 0.050" size="0.010" mass="0.15" material="black"/>
     </body>
 
-    <!-- LIVING. In this frame the robot is at the origin, facing +x (the left wall). -->
+    <!-- LIVING. In this frame the robot is at the origin, facing +x (left, +y). -->
     <frame pos="-1.2 2.62 0" euler="0 0 90">
       <!-- The bookshelf: boards at 10, 47, 85 and 121 cm, open in front and behind. -->
       <geom class="oak" size="0.15 0.012 0.80" pos="0.73 0.50 0.80"/>
@@ -342,7 +273,7 @@
     </body>
 
     <geom class="look" type="cylinder" size="1.25 0.002" pos="-2.55 1.55 0.002" material="rug"/>
-    <!-- The sofa, its seat 42 cm high, against the back wall. -->
+    <!-- The sofa, its seat 42 cm high. -->
     <geom name="sofa" type="box" size="0.42 0.95 0.15" pos="-3.55 1.55 0.21" material="fabric"/>
     <geom type="box" size="0.34 0.36 0.03" pos="-3.45 1.93 0.39" material="cushion"/>
     <geom type="box" size="0.34 0.36 0.03" pos="-3.45 1.17 0.39" material="cushion"/>
@@ -359,7 +290,7 @@
     <body name="orange_block" pos="-2.35 1.38 0.45"><freejoint/><geom type="box" size="0.03 0.03 0.03" mass="0.1" material="orange"/></body>
     <body name="blue_block" pos="-2.35 1.55 0.45"><freejoint/><geom type="box" size="0.03 0.03 0.03" mass="0.1" material="blue"/></body>
     <body name="green_block" pos="-2.35 1.72 0.45"><freejoint/><geom type="box" size="0.03 0.03 0.03" mass="0.1" material="green"/></body>
-    <!-- A lamp in the corner and a plant by the window. -->
+    <!-- A lamp and a plant. -->
     <geom type="cylinder" size="0.15 0.012" pos="-3.65 3.10 0.012" material="black"/>
     <geom type="cylinder" size="0.012 0.75" pos="-3.65 3.10 0.76" material="black"/>
     <geom type="cylinder" size="0.17 0.13" pos="-3.65 3.10 1.62" material="shade"/>
@@ -369,14 +300,15 @@
     <geom class="look" type="ellipsoid" size="0.15 0.13 0.18" pos="0.42 3.05 0.70" material="leaf"/>
     <geom class="look" type="ellipsoid" size="0.14 0.14 0.18" pos="0.18 3.10 1.02" material="leaf"/>
 
-    <!-- DOJO. In this frame the robot is at the origin, facing +x (the back wall):
+    <!-- DOJO. In this frame the robot is at the origin, facing +x (back, -x):
          the bag ahead, the dummy at its left, the speed ball at its right. -->
     <frame pos="-2.3 -1.85 0" euler="0 0 180">
       <geom class="look" size="1.15 1.30 0.002" pos="0.45 0.03 0.002" material="timber"/>
       <geom name="mat" class="look" size="1.12 1.27 0.0025" pos="0.45 0.03 0.0025" material="tatami"/>
-      <!-- The bag hangs from an arm on the wall. -->
+      <!-- The bag hangs from an arm on a post of its own. -->
       <geom class="timber" size="0.50 0.035 0.035" pos="1.20 0 2.18"/>
-      <geom class="timber" size="0.02 0.10 0.22" pos="1.68 0 2.12"/>
+      <geom class="timber" size="0.05 0.05 1.09" pos="1.66 0 1.125"/>
+      <geom class="timber" size="0.28 0.28 0.0175" pos="1.66 0 0.0175"/>
       <body name="bag" pos="0.74 0 2.14">
         <joint name="bag" type="ball" damping="0.6"/>
         <geom class="look" type="capsule" fromto="0 0 0 0 0 -0.36" size="0.008" material="chain"/>
@@ -426,13 +358,11 @@
         <geom class="look" type="cylinder" size="0.0755 0.008" pos="0 0 -0.150" material="band"/>
       </body>
     </frame>
-    <geom class="flat" mesh="flat_0_42x0_42" pos="-3.994 -2.75 1.55" euler="0 90 0" material="band"/>
-    <geom class="flat" mesh="sun" pos="-3.992 -2.75 1.55" euler="0 90 0" material="sun"/>
     <site name="bag" pos="-3.040 -1.850 1.17"/>
     <site name="dummy" pos="-2.800 -2.490 1.10"/>
     <site name="speed_ball" pos="-2.740 -1.290 1.35"/>
 
-    <!-- PLATFORM: a step, then the platform against the right wall. -->
+    <!-- PLATFORM: a step, then the platform. -->
     <geom name="step" type="box" size="0.80 0.15 0.075" pos="2.0 -2.15 0.075" material="pale"/>
     <geom name="platform" type="box" size="0.80 0.60 0.15" pos="2.0 -2.90 0.15" material="oak"/>
     <geom class="look" size="0.80 0.012 0.001" pos="2.0 -2.012 0.151" material="yellow"/>
