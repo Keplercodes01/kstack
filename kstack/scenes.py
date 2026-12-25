@@ -23,7 +23,8 @@ Everything is worked out from the file:
   saved in the rollout's meta.json, except one called `start_<name>`: a place the
   robot can start, facing the site's x axis. The first is where it starts unless
   told otherwise; without any it starts at the origin;
-- a geom called `floor` replaces the endless one, and its light with it.
+- a geom called `floor` replaces the endless one, and its light with it;
+  a texture called `sky` then replaces the sky too.
 
 The scene is chosen by whoever starts kstack, never by the agent. The
 agent is told nothing about it and finds out through its camera and touch.
@@ -46,6 +47,7 @@ WORLDS = {
 }
 START = "start_"  # a site called this and a name is a place the robot can start
 FLOOR = "floor"  # a scene with a geom of this name brings its own floor and light
+SKY = "sky"  # and, with a texture of this name, its own sky
 PREFIX = "scene/"  # scene names inside the model, so they never clash with the robot's
 
 
@@ -102,6 +104,7 @@ def load_scene(path: Path | str | None) -> Scene:
         for name in list(markers)
         if name.startswith(START)
     }
+    own_sky = any(texture.name == SKY for texture in scene.textures)
     own_floor = any(geom.name == FLOOR for geom in scene.worldbody.geoms)
 
     def build(spec: mujoco.MjSpec) -> None:
@@ -110,6 +113,8 @@ def load_scene(path: Path | str | None) -> Scene:
             spec.delete(spec.geom(FLOOR))
             for light in list(spec.lights):
                 spec.delete(light)
+            if own_sky:
+                spec.delete(spec.texture(SKY))
         frame = spec.worldbody.add_frame()
         spec.attach(mujoco.MjSpec.from_file(str(path)), frame=frame, prefix=PREFIX)
 

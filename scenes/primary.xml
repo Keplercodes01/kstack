@@ -17,29 +17,30 @@
      Free bodies are logged objects; sites in the worldbody are reference points. -->
 <mujoco model="primary">
   <asset>
-    <texture name="boards" type="2d" builtin="checker" rgb1="0.66 0.50 0.34" rgb2="0.61 0.45 0.30" width="256" height="256" mark="edge" markrgb="0.50 0.36 0.23"/>
+    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.05 0.06 0.10" rgb2="0.01 0.01 0.03" width="128" height="768"/>
+    <texture name="boards" type="2d" builtin="checker" rgb1="0.25 0.17 0.12" rgb2="0.21 0.14 0.10" width="256" height="256" mark="edge" markrgb="0.13 0.09 0.06"/>
     <material name="boards" texture="boards" texrepeat="4 14" specular="0.2" shininess="0.3"/>
-    <texture name="tiles" type="2d" builtin="flat" rgb1="0.86 0.91 0.90" rgb2="0.86 0.91 0.90" width="64" height="64" mark="edge" markrgb="0.70 0.77 0.76"/>
+    <texture name="tiles" type="2d" builtin="flat" rgb1="0.13 0.20 0.24" rgb2="0.13 0.20 0.24" width="64" height="64" mark="edge" markrgb="0.07 0.11 0.13"/>
     <material name="tiles" texture="tiles" texrepeat="1 1" specular="0"/>
-    <texture name="tatami" type="2d" builtin="checker" rgb1="0.62 0.62 0.40" rgb2="0.55 0.56 0.35" width="128" height="128"/>
+    <texture name="tatami" type="2d" builtin="checker" rgb1="0.24 0.27 0.20" rgb2="0.20 0.23 0.17" width="128" height="128"/>
     <material name="tatami" texture="tatami" texrepeat="3 3"/>
-    <material name="wall" rgba="0.80 0.77 0.71 1" specular="0"/>
-    <material name="accent" rgba="0.42 0.54 0.55 1" specular="0"/>
-    <material name="trim" rgba="0.97 0.96 0.93 1" specular="0"/>
-    <material name="glass" rgba="0.62 0.80 0.92 1" specular="0" emission="0.15"/>
-    <material name="door" rgba="0.48 0.32 0.20 1"/>
-    <material name="cabinet" rgba="0.22 0.34 0.36 1" specular="0.3" shininess="0.4"/>
-    <material name="top" rgba="0.92 0.91 0.88 1" specular="0.6" shininess="0.7"/>
-    <material name="oak" rgba="0.72 0.54 0.35 1" specular="0.2"/>
-    <material name="steel" rgba="0.74 0.76 0.79 1" specular="1" shininess="0.8"/>
-    <material name="black" rgba="0.09 0.09 0.11 1" specular="0.6" shininess="0.7"/>
-    <material name="fabric" rgba="0.80 0.47 0.27 1" specular="0"/>
-    <material name="cushion" rgba="0.93 0.80 0.52 1" specular="0"/>
-    <material name="rug" rgba="0.68 0.64 0.56 1" specular="0"/>
-    <material name="leaf" rgba="0.22 0.48 0.27 1" specular="0.1"/>
+    <material name="wall" rgba="0.17 0.18 0.21 1" specular="0"/>
+    <material name="accent" rgba="0.10 0.17 0.21 1" specular="0"/>
+    <material name="trim" rgba="0.08 0.085 0.10 1" specular="0"/>
+    <material name="glass" rgba="0.07 0.12 0.26 1" specular="0" emission="0.15"/>
+    <material name="door" rgba="0.23 0.15 0.10 1"/>
+    <material name="cabinet" rgba="0.12 0.14 0.17 1" specular="0.3" shininess="0.4"/>
+    <material name="top" rgba="0.24 0.25 0.28 1" specular="0.6" shininess="0.7"/>
+    <material name="oak" rgba="0.38 0.26 0.17 1" specular="0.2"/>
+    <material name="steel" rgba="0.55 0.57 0.61 1" specular="1" shininess="0.8"/>
+    <material name="black" rgba="0.05 0.05 0.06 1" specular="0.6" shininess="0.7"/>
+    <material name="fabric" rgba="0.20 0.24 0.33 1" specular="0"/>
+    <material name="cushion" rgba="0.60 0.34 0.16 1" specular="0"/>
+    <material name="rug" rgba="0.22 0.21 0.25 1" specular="0"/>
+    <material name="leaf" rgba="0.15 0.34 0.20 1" specular="0.1"/>
     <material name="white" rgba="0.96 0.96 0.95 1" specular="0.6" shininess="0.7"/>
     <material name="paper" rgba="0.95 0.92 0.84 1"/>
-    <material name="shade" rgba="1.0 0.90 0.68 1" emission="0.6"/>
+    <material name="shade" rgba="1.0 0.78 0.45 1" emission="0.6"/>
     <material name="red" rgba="0.78 0.17 0.15 1" specular="0.4"/>
     <material name="blue" rgba="0.17 0.33 0.68 1" specular="0.4"/>
     <material name="green" rgba="0.22 0.55 0.32 1" specular="0.4"/>
@@ -48,9 +49,9 @@
     <material name="orange" rgba="0.95 0.52 0.12 1" specular="0.3"/>
     <material name="leather" rgba="0.62 0.09 0.09 1" specular="0.6" shininess="0.6"/>
     <material name="band" rgba="0.95 0.93 0.88 1" specular="0.3"/>
-    <material name="timber" rgba="0.30 0.18 0.11 1" specular="0.3" shininess="0.4"/>
-    <material name="trunk" rgba="0.55 0.33 0.18 1" specular="0.4" shininess="0.5"/>
-    <material name="pale" rgba="0.86 0.68 0.44 1" specular="0.4" shininess="0.5"/>
+    <material name="timber" rgba="0.22 0.14 0.09 1" specular="0.3" shininess="0.4"/>
+    <material name="trunk" rgba="0.45 0.27 0.15 1" specular="0.4" shininess="0.5"/>
+    <material name="pale" rgba="0.62 0.45 0.27 1" specular="0.4" shininess="0.5"/>
     <material name="chain" rgba="0.75 0.77 0.80 1" specular="1" shininess="0.9"/>
     <material name="sun" rgba="0.80 0.10 0.12 1"/>
     <!-- One-sided sheets: drawn from inside the room, not from behind. -->
@@ -84,7 +85,8 @@
   </default>
 
   <worldbody>
-    <!-- Its own light, the same everywhere in the room. -->
+    <!-- Its own light, the same everywhere in the room, which is a dark one at night: what is there to
+         be picked up stands out against it. -->
     <light directional="true" pos="0 0 5" dir="-0.25 -0.35 -1" diffuse="0.24 0.23 0.21" specular="0.1 0.1 0.1"/>
     <light directional="true" pos="0 0 5" dir="0.6 0.5 -0.6" diffuse="0.06 0.06 0.07" specular="0 0 0" castshadow="false"/>
 
@@ -189,8 +191,8 @@
     <site name="hob" pos="3.500 0.100 0.806"/>
     <site name="cupboard" pos="3.840 0.920 0.816"/>
     <!-- The fridge, at the counter's end. -->
-    <geom name="fridge" type="box" size="0.32 0.34 0.92" pos="3.68 2.98 0.92" material="white"/>
-    <geom class="look" size="0.001 0.34 0.004" pos="3.360 2.98 1.25" material="grey"/>
+    <geom name="fridge" type="box" size="0.32 0.34 0.92" pos="3.68 2.98 0.92" material="grey"/>
+    <geom class="look" size="0.001 0.34 0.004" pos="3.360 2.98 1.25" material="black"/>
     <geom type="capsule" fromto="3.335 2.72 0.75 3.335 2.72 1.15" size="0.010" material="steel"/>
     <geom type="capsule" fromto="3.335 2.72 1.35 3.335 2.72 1.60" size="0.010" material="steel"/>
 

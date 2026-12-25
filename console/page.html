@@ -170,9 +170,9 @@ optgroup, option { background: #061220; color: var(--ink); }
 #lens { bottom: 16px; left: 16px; padding: 0; display: flex; }
 #lens button { width: 32px; height: 30px; color: var(--neon); font-size: 18px; line-height: 1; }
 #lens button + button { border-left: 1px solid var(--line2); }
-.turn { top: 50%; width: 36px; height: 56px; margin-top: -28px; padding: 0; color: var(--neon); font-size: 24px; line-height: 1; opacity: 0.7; }
+.orbit { top: 50%; width: 36px; height: 56px; margin-top: -28px; padding: 0; color: var(--neon); font-size: 24px; line-height: 1; opacity: 0.7; }
 #turnLeft { left: 16px; } #turnRight { right: 16px; }
-.turn:hover { opacity: 1; background: rgb(41 224 255 / 0.18); }
+.orbit:hover { opacity: 1; background: rgb(41 224 255 / 0.18); }
 #lens button:hover { background: rgb(41 224 255 / 0.18); }
 #agentHud { bottom: 16px; right: 16px; color: var(--dim); }
 #agentHud.on { color: #001018; background: var(--neon); border-color: var(--neon); box-shadow: var(--glow); }
@@ -261,8 +261,8 @@ optgroup, option { background: #061220; color: var(--ink); }
         <img id="video" alt="The robot in its world, live">
         <div class="hud" id="clock">T+ 0.0 s</div>
         <div class="hud" id="live">LIVE</div>
-        <button class="hud turn" id="turnLeft" title="Turn the camera left" aria-label="Turn the camera left">‹</button>
-        <button class="hud turn" id="turnRight" title="Turn the camera right" aria-label="Turn the camera right">›</button>
+        <button class="hud orbit" id="turnLeft" title="Turn the camera left" aria-label="Turn the camera left">‹</button>
+        <button class="hud orbit" id="turnRight" title="Turn the camera right" aria-label="Turn the camera right">›</button>
         <div class="hud" id="lens"><button id="farther" title="Zoom out" aria-label="Zoom out">−</button><button id="closer" title="Zoom in" aria-label="Zoom in">+</button></div>
         <div class="hud" id="agentHud">AGENT IDLE</div>
       </div>
