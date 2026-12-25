@@ -150,7 +150,7 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 | `--scene` | What's in it | What it tests |
 |---|---|---|
 | `plain` | A flat floor with lines at 1, 2 and 3 m and three coloured circles | Standing, squatting, turning, walking |
-| `primary` (the Room; the console's default) | A walled room, 8 × 7 m: a kitchen with a sink, a drawer and a cupboard that open; a living area with a bookshelf, a sofa and blocks to stack; a dojo with a heavy bag, a wooden dummy and a speed ball; a step and a platform | Everything a room asks for: hands, force, walking, climbing |
+| `primary` (the Room; the console's default) | On the open floor: a kitchen with a sink, a drawer and a cupboard that open; a living area with a bookshelf, a sofa and blocks to stack; a dojo with a heavy bag, a wooden dummy and a speed ball; a step and a platform | Everything a room asks for: hands, force, walking, climbing |
 | `bridge` | Two platforms joined by loose planks hung on ropes, with a weight swinging across halfway | Balance on ground that moves, and when to go; needs `--body full` |
 
 `--start <place>`, or the START dropdown, puts the robot in front of one part of the Room: `middle` (the default), `kitchen`, `living`, `dojo` or `platform`. The pinned upper body can use what is in front of it; the full body can also walk there.

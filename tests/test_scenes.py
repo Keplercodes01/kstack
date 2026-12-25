@@ -134,16 +134,6 @@ class Room(unittest.TestCase):
         self.assertGreater(drawer.qpos[0], 0.20)
         self.assertLess(np.degrees(door.qpos[0]), -80)
 
-    def test_nothing_gets_out_through_a_wall(self):
-        at = self.model.jnt_qposadr[self.model.body(PREFIX + "orange").jntadr[0]]
-        speed = self.model.body(PREFIX + "orange").dofadr[0]
-        for x, y in ((8, 0.1), (-8, 0.1), (0.1, 8), (0.1, -8)):
-            self.data.qpos[at : at + 3] = [1.0, 0.8, 1.3]
-            self.data.qvel[speed : speed + 6] = [x, y, 2, 0, 0, 0]
-            self.run_for(1.5)
-            x, y, z = self.data.qpos[at : at + 3]
-            self.assertTrue(abs(x) < 4 and abs(y) < 3.5 and z > 0, (x, y, z))
-
 
 def touches(test: unittest.TestCase, body: Body, objects: tuple[str, ...], name: str, start: tuple[float, float, float], first=(0.0, 0.0, 0.16)) -> bool:
     """Reach to `first` from the object, over it unless told otherwise, then onto it, with the hand on its side."""
