@@ -316,6 +316,7 @@ const el = (tag, cls, text) => {
   return e;
 };
 const stamp = (t) => (t == null ? "" : `${t.toFixed(1)} s`);
+const thousands = (n) => (n < 1000 ? `${n}` : `${(n / 1000).toFixed(1)}k`);
 const short = (path) => (path || "").split("/").pop();
 
 function markdown(text) {
@@ -453,7 +454,7 @@ function status(agent, queued, doing, now) {
   if (working) {  // what it is doing and for how long: a long thought shows nothing else until it ends
     const parts = [(doing?.what ?? "processing").toUpperCase()];
     if (doing?.since != null && now != null) parts.push(`${Math.max(0, now - doing.since).toFixed(0)} s`);
-    if (doing?.tokens) parts.push(`${doing.tokens} tokens`);
+    if (doing?.tokens) parts.push(`${thousands(doing.tokens)} tokens`);
     busy.firstChild.textContent = `└─ ${parts.join(" · ")} `;
   }
   if (!working && busy) { busy.remove(); busy = null; }
