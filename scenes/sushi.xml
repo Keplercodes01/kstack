@@ -1,0 +1,309 @@
+<!-- The sushi world: a counter whose turntable never stops, carrying plates of food
+     and cups past the robot, for hands that have to be in the right place at the
+     right time. World coordinates, metres: x forward, y left, z up. The robot
+     starts at the origin, facing +x; the upper body is enough.
+
+     The turntable turns once in about 31 s, from the robot's left to its right:
+     things pass in front at 7 cm/s and are within reach for about 6 s. It has a
+     motor of its own, so weak that a hand can stop it. On it: salmon, tuna, rolls,
+     egg and shrimp, each on a plate, an empty plate, tea and soup. Two boards
+     stand still at the robot's sides, the right one with an empty plate.
+
+     Free bodies are logged objects; sites in the worldbody are reference points. -->
+<mujoco model="sushi">
+  <asset>
+    <texture name="counter" type="2d" builtin="gradient" rgb1="0.80 0.62 0.42" rgb2="0.70 0.52 0.34" width="64" height="64"/>
+    <material name="counter" texture="counter" specular="0.3" shininess="0.5"/>
+    <material name="turntable" rgba="0.20 0.13 0.10 1" specular="0.6" shininess="0.8" reflectance="0.08"/>
+    <material name="indigo" rgba="0.10 0.16 0.38 1" specular="0.1"/>
+    <material name="paper" rgba="0.98 0.42 0.26 1" emission="0.6"/>
+    <material name="red" rgba="0.72 0.10 0.10 1" specular="0.7" shininess="0.8"/>
+    <material name="blue" rgba="0.14 0.28 0.62 1" specular="0.7" shininess="0.8"/>
+    <material name="black" rgba="0.10 0.10 0.12 1" specular="0.7" shininess="0.8"/>
+    <material name="gold" rgba="0.88 0.68 0.22 1" specular="0.7" shininess="0.8"/>
+    <material name="green" rgba="0.20 0.48 0.32 1" specular="0.7" shininess="0.8"/>
+    <material name="celadon" rgba="0.55 0.75 0.65 1" specular="0.7" shininess="0.8"/>
+    <material name="porcelain" rgba="0.95 0.94 0.90 1" specular="0.7" shininess="0.8"/>
+    <material name="rice" rgba="0.97 0.96 0.92 1" specular="0.2" shininess="0.3"/>
+    <material name="salmon" rgba="0.98 0.48 0.28 1" specular="0.2" shininess="0.3"/>
+    <material name="tuna" rgba="0.78 0.12 0.18 1" specular="0.2" shininess="0.3"/>
+    <material name="egg" rgba="0.98 0.80 0.28 1" specular="0.2" shininess="0.3"/>
+    <material name="shrimp" rgba="0.99 0.72 0.55 1" specular="0.2" shininess="0.3"/>
+    <material name="nori" rgba="0.07 0.12 0.08 1" specular="0.2" shininess="0.3"/>
+    <material name="cucumber" rgba="0.45 0.72 0.28 1" specular="0.2" shininess="0.3"/>
+    <material name="salmonroll" rgba="0.98 0.48 0.28 1" specular="0.2" shininess="0.3"/>
+    <material name="tea" rgba="0.55 0.62 0.20 1" specular="0.2" shininess="0.3"/>
+    <material name="soup" rgba="0.62 0.40 0.18 1" specular="0.2" shininess="0.3"/>
+  </asset>
+
+  <default>
+    <default class="wood"><geom type="box" material="counter"/></default>
+    <default class="dish"><geom type="cylinder" friction="0.8 0.005 0.0001" condim="4"/></default>
+    <default class="food"><geom friction="1.0 0.005 0.0001" condim="4"/></default>
+    <default class="look"><geom type="box" contype="0" conaffinity="0" mass="0"/></default>
+  </default>
+
+  <worldbody>
+    <light pos="0 0 4" dir="0 0 -1" diffuse="0.35 0.35 0.35" castshadow="false"/>
+
+    <!-- The counter. -->
+    <geom name="counter" class="wood" size="0.51 0.60 0.02" pos="0.83 0 0.76"/>
+    <geom class="wood" size="0.42 0.52 0.37" pos="0.86 0 0.37" material="turntable"/>
+    <!-- The boards at the robot's sides, 80 cm high. -->
+    <geom name="left_board" class="wood" size="0.09 0.12 0.01" pos="0.43 0.44 0.79"/>
+    <geom name="right_board" class="wood" size="0.09 0.12 0.01" pos="0.43 -0.44 0.79"/>
+    <site name="left_board" pos="0.43 0.44 0.80"/>
+    <site name="right_board" pos="0.43 -0.44 0.80"/>
+
+    <!-- The turntable, 88 cm across, its top at z = 0.80, with a lantern in the middle. -->
+    <body name="turntable" pos="0.84 0 0.79">
+      <joint name="turntable" axis="0 0 1"/>
+      <geom type="cylinder" size="0.44 0.008" pos="0 0 0.002" mass="8" material="turntable" friction="0.8 0.005 0.0001"/>
+      <geom class="look" type="cylinder" size="0.425 0.0004" pos="0 0 0.0101" rgba="0.55 0.12 0.10 1"/>
+      <geom class="look" type="cylinder" size="0.265 0.0006" pos="0 0 0.0103" material="turntable"/>
+      <!-- A low ridge that catches the plates by the foot: friction alone lets them
+           creep outwards, a hand's width in ten minutes, and this never stops. -->
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.3990 0.0000 0.0125" euler="0 0 0" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.3929 0.0693 0.0125" euler="0 0 10" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.3749 0.1365 0.0125" euler="0 0 20" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.3455 0.1995 0.0125" euler="0 0 30" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.3057 0.2565 0.0125" euler="0 0 40" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.2565 0.3057 0.0125" euler="0 0 50" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.1995 0.3455 0.0125" euler="0 0 60" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.1365 0.3749 0.0125" euler="0 0 70" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.0693 0.3929 0.0125" euler="0 0 80" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.0000 0.3990 0.0125" euler="0 0 90" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.0693 0.3929 0.0125" euler="0 0 100" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.1365 0.3749 0.0125" euler="0 0 110" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.1995 0.3455 0.0125" euler="0 0 120" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.2565 0.3057 0.0125" euler="0 0 130" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.3057 0.2565 0.0125" euler="0 0 140" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.3455 0.1995 0.0125" euler="0 0 150" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.3749 0.1365 0.0125" euler="0 0 160" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.3929 0.0693 0.0125" euler="0 0 170" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.3990 0.0000 0.0125" euler="0 0 180" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.3929 -0.0693 0.0125" euler="0 0 190" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.3749 -0.1365 0.0125" euler="0 0 200" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.3455 -0.1995 0.0125" euler="0 0 210" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.3057 -0.2565 0.0125" euler="0 0 220" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.2565 -0.3057 0.0125" euler="0 0 230" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.1995 -0.3455 0.0125" euler="0 0 240" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.1365 -0.3749 0.0125" euler="0 0 250" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.0693 -0.3929 0.0125" euler="0 0 260" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="-0.0000 -0.3990 0.0125" euler="0 0 270" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.0693 -0.3929 0.0125" euler="0 0 280" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.1365 -0.3749 0.0125" euler="0 0 290" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.1995 -0.3455 0.0125" euler="0 0 300" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.2565 -0.3057 0.0125" euler="0 0 310" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.3057 -0.2565 0.0125" euler="0 0 320" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.3455 -0.1995 0.0125" euler="0 0 330" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.3749 -0.1365 0.0125" euler="0 0 340" mass="0.001" material="gold"/>
+      <geom  type="box" size="0.003 0.0352 0.0025" pos="0.3929 -0.0693 0.0125" euler="0 0 350" mass="0.001" material="gold"/>
+      <geom type="cylinder" size="0.075 0.012" pos="0 0 0.022" mass="0.5" material="black"/>
+      <geom type="cylinder" size="0.055 0.070" pos="0 0 0.104" mass="0.3" material="paper"/>
+      <geom type="cylinder" size="0.070 0.008" pos="0 0 0.182" mass="0.3" material="black"/>
+      <geom class="look" size="0.057 0.003 0.070" pos="0 0 0.104" material="black"/>
+      <geom class="look" size="0.003 0.057 0.070" pos="0 0 0.104" material="black"/>
+    </body>
+    <site name="turntable" pos="0.84 0 0.80"/>
+
+    <!-- What it carries. -->
+    <body name="salmon_plate" pos="0.5120 -0.1359 0.80"><freejoint/>
+      <geom class="dish" size="0.036 0.004" pos="0 0 0.004" mass="0.05" material="red"/>
+      <geom class="dish" size="0.066 0.003" pos="0 0 0.011" mass="0.10" material="red"/>
+      <geom class="look" type="cylinder" size="0.052 0.0004" pos="0 0 0.0142" material="porcelain"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0585 0.0000 0.016" euler="0 0 0" mass="0.001" material="red"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 0.0344 0.016" euler="0 0 36" mass="0.001" material="red"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 0.0556 0.016" euler="0 0 72" mass="0.001" material="red"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 0.0556 0.016" euler="0 0 108" mass="0.001" material="red"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 0.0344 0.016" euler="0 0 144" mass="0.001" material="red"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0585 0.0000 0.016" euler="0 0 180" mass="0.001" material="red"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 -0.0344 0.016" euler="0 0 216" mass="0.001" material="red"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 -0.0556 0.016" euler="0 0 252" mass="0.001" material="red"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 -0.0556 0.016" euler="0 0 288" mass="0.001" material="red"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 -0.0344 0.016" euler="0 0 324" mass="0.001" material="red"/>
+    </body>
+    <body name="salmon_1" pos="0.5048 -0.1183 0.814" euler="0 0 202.5"><freejoint/>
+      <geom class="food" type="box" size="0.027 0.012 0.010" pos="0 0 0.010" mass="0.020" material="rice"/>
+      <geom class="food" type="box" size="0.031 0.014 0.005" pos="0 0 0.025" mass="0.012" material="salmon"/>
+      <geom class="look" size="0.0012 0.0135 0.0002" pos="-0.018 0 0.0305" euler="0 0 25" rgba="1 0.85 0.75 1"/>
+      <geom class="look" size="0.0012 0.0135 0.0002" pos="-0.006 0 0.0305" euler="0 0 25" rgba="1 0.85 0.75 1"/>
+      <geom class="look" size="0.0012 0.0135 0.0002" pos="0.006 0 0.0305" euler="0 0 25" rgba="1 0.85 0.75 1"/>
+      <geom class="look" size="0.0012 0.0135 0.0002" pos="0.018 0 0.0305" euler="0 0 25" rgba="1 0.85 0.75 1"/>
+    </body>
+    <body name="salmon_2" pos="0.5193 -0.1534 0.814" euler="0 0 202.5"><freejoint/>
+      <geom class="food" type="box" size="0.027 0.012 0.010" pos="0 0 0.010" mass="0.020" material="rice"/>
+      <geom class="food" type="box" size="0.031 0.014 0.005" pos="0 0 0.025" mass="0.012" material="salmon"/>
+      <geom class="look" size="0.0012 0.0135 0.0002" pos="-0.018 0 0.0305" euler="0 0 25" rgba="1 0.85 0.75 1"/>
+      <geom class="look" size="0.0012 0.0135 0.0002" pos="-0.006 0 0.0305" euler="0 0 25" rgba="1 0.85 0.75 1"/>
+      <geom class="look" size="0.0012 0.0135 0.0002" pos="0.006 0 0.0305" euler="0 0 25" rgba="1 0.85 0.75 1"/>
+      <geom class="look" size="0.0012 0.0135 0.0002" pos="0.018 0 0.0305" euler="0 0 25" rgba="1 0.85 0.75 1"/>
+    </body>
+    <body name="tea" pos="0.7041 -0.3280 0.80"><freejoint/>
+      <geom class="dish" size="0.030 0.038" pos="0 0 0.038" mass="0.18" material="celadon"/>
+      <geom class="look" type="cylinder" size="0.026 0.0004" pos="0 0 0.0762" material="tea"/>
+    </body>
+    <body name="tuna_plate" pos="0.9759 -0.3280 0.80"><freejoint/>
+      <geom class="dish" size="0.036 0.004" pos="0 0 0.004" mass="0.05" material="blue"/>
+      <geom class="dish" size="0.066 0.003" pos="0 0 0.011" mass="0.10" material="blue"/>
+      <geom class="look" type="cylinder" size="0.052 0.0004" pos="0 0 0.0142" material="porcelain"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0585 0.0000 0.016" euler="0 0 0" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 0.0344 0.016" euler="0 0 36" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 0.0556 0.016" euler="0 0 72" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 0.0556 0.016" euler="0 0 108" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 0.0344 0.016" euler="0 0 144" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0585 0.0000 0.016" euler="0 0 180" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 -0.0344 0.016" euler="0 0 216" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 -0.0556 0.016" euler="0 0 252" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 -0.0556 0.016" euler="0 0 288" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 -0.0344 0.016" euler="0 0 324" mass="0.001" material="blue"/>
+    </body>
+    <body name="tuna" pos="0.9759 -0.3280 0.814" euler="0 0 292.5"><freejoint/>
+      <geom class="food" type="box" size="0.027 0.012 0.010" pos="0 0 0.010" mass="0.020" material="rice"/>
+      <geom class="food" type="box" size="0.031 0.014 0.005" pos="0 0 0.025" mass="0.012" material="tuna"/>
+    </body>
+    <body name="roll_plate" pos="1.1680 -0.1359 0.80"><freejoint/>
+      <geom class="dish" size="0.036 0.004" pos="0 0 0.004" mass="0.05" material="black"/>
+      <geom class="dish" size="0.066 0.003" pos="0 0 0.011" mass="0.10" material="black"/>
+      <geom class="look" type="cylinder" size="0.052 0.0004" pos="0 0 0.0142" material="porcelain"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0585 0.0000 0.016" euler="0 0 0" mass="0.001" material="black"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 0.0344 0.016" euler="0 0 36" mass="0.001" material="black"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 0.0556 0.016" euler="0 0 72" mass="0.001" material="black"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 0.0556 0.016" euler="0 0 108" mass="0.001" material="black"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 0.0344 0.016" euler="0 0 144" mass="0.001" material="black"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0585 0.0000 0.016" euler="0 0 180" mass="0.001" material="black"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 -0.0344 0.016" euler="0 0 216" mass="0.001" material="black"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 -0.0556 0.016" euler="0 0 252" mass="0.001" material="black"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 -0.0556 0.016" euler="0 0 288" mass="0.001" material="black"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 -0.0344 0.016" euler="0 0 324" mass="0.001" material="black"/>
+    </body>
+    <body name="roll_1" pos="1.1423 -0.1404 0.814"><freejoint/>
+      <geom class="food" type="cylinder" size="0.017 0.014" pos="0 0 0.014" mass="0.02" material="nori"/>
+      <geom class="look" type="cylinder" size="0.0150 0.0003" pos="0 0 0.0281" material="rice"/>
+      <geom class="look" type="cylinder" size="0.0065 0.0004" pos="0 0 0.0284" material="cucumber"/>
+    </body>
+    <body name="roll_2" pos="1.1829 -0.1572 0.814"><freejoint/>
+      <geom class="food" type="cylinder" size="0.017 0.014" pos="0 0 0.014" mass="0.02" material="nori"/>
+      <geom class="look" type="cylinder" size="0.0150 0.0003" pos="0 0 0.0281" material="rice"/>
+      <geom class="look" type="cylinder" size="0.0065 0.0004" pos="0 0 0.0284" material="salmonroll"/>
+    </body>
+    <body name="roll_3" pos="1.1772 -0.1137 0.814"><freejoint/>
+      <geom class="food" type="cylinder" size="0.017 0.014" pos="0 0 0.014" mass="0.02" material="nori"/>
+      <geom class="look" type="cylinder" size="0.0150 0.0003" pos="0 0 0.0281" material="rice"/>
+      <geom class="look" type="cylinder" size="0.0065 0.0004" pos="0 0 0.0284" material="cucumber"/>
+    </body>
+    <body name="empty_plate" pos="1.1680 0.1359 0.80"><freejoint/>
+      <geom class="dish" size="0.036 0.004" pos="0 0 0.004" mass="0.05" material="gold"/>
+      <geom class="dish" size="0.066 0.003" pos="0 0 0.011" mass="0.10" material="gold"/>
+      <geom class="look" type="cylinder" size="0.052 0.0004" pos="0 0 0.0142" material="porcelain"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0585 0.0000 0.016" euler="0 0 0" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 0.0344 0.016" euler="0 0 36" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 0.0556 0.016" euler="0 0 72" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 0.0556 0.016" euler="0 0 108" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 0.0344 0.016" euler="0 0 144" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0585 0.0000 0.016" euler="0 0 180" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 -0.0344 0.016" euler="0 0 216" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 -0.0556 0.016" euler="0 0 252" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 -0.0556 0.016" euler="0 0 288" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 -0.0344 0.016" euler="0 0 324" mass="0.001" material="gold"/>
+    </body>
+    <body name="egg_plate" pos="0.9759 0.3280 0.80"><freejoint/>
+      <geom class="dish" size="0.036 0.004" pos="0 0 0.004" mass="0.05" material="green"/>
+      <geom class="dish" size="0.066 0.003" pos="0 0 0.011" mass="0.10" material="green"/>
+      <geom class="look" type="cylinder" size="0.052 0.0004" pos="0 0 0.0142" material="porcelain"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0585 0.0000 0.016" euler="0 0 0" mass="0.001" material="green"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 0.0344 0.016" euler="0 0 36" mass="0.001" material="green"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 0.0556 0.016" euler="0 0 72" mass="0.001" material="green"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 0.0556 0.016" euler="0 0 108" mass="0.001" material="green"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 0.0344 0.016" euler="0 0 144" mass="0.001" material="green"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0585 0.0000 0.016" euler="0 0 180" mass="0.001" material="green"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 -0.0344 0.016" euler="0 0 216" mass="0.001" material="green"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 -0.0556 0.016" euler="0 0 252" mass="0.001" material="green"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 -0.0556 0.016" euler="0 0 288" mass="0.001" material="green"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 -0.0344 0.016" euler="0 0 324" mass="0.001" material="green"/>
+    </body>
+    <body name="egg" pos="0.9759 0.3280 0.814" euler="0 0 427.5"><freejoint/>
+      <geom class="food" type="box" size="0.027 0.012 0.010" pos="0 0 0.010" mass="0.020" material="rice"/>
+      <geom class="food" type="box" size="0.031 0.014 0.005" pos="0 0 0.025" mass="0.012" material="egg"/>
+      <geom class="look" size="0.006 0.0142 0.0156" pos="0 0 0.0152" material="nori"/>
+    </body>
+    <body name="soup" pos="0.7041 0.3280 0.80"><freejoint/>
+      <geom class="dish" size="0.030 0.038" pos="0 0 0.038" mass="0.18" material="red"/>
+      <geom class="look" type="cylinder" size="0.026 0.0004" pos="0 0 0.0762" material="soup"/>
+    </body>
+    <body name="shrimp_plate" pos="0.5120 0.1359 0.80"><freejoint/>
+      <geom class="dish" size="0.036 0.004" pos="0 0 0.004" mass="0.05" material="blue"/>
+      <geom class="dish" size="0.066 0.003" pos="0 0 0.011" mass="0.10" material="blue"/>
+      <geom class="look" type="cylinder" size="0.052 0.0004" pos="0 0 0.0142" material="porcelain"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0585 0.0000 0.016" euler="0 0 0" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 0.0344 0.016" euler="0 0 36" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 0.0556 0.016" euler="0 0 72" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 0.0556 0.016" euler="0 0 108" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 0.0344 0.016" euler="0 0 144" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0585 0.0000 0.016" euler="0 0 180" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 -0.0344 0.016" euler="0 0 216" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 -0.0556 0.016" euler="0 0 252" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 -0.0556 0.016" euler="0 0 288" mass="0.001" material="blue"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 -0.0344 0.016" euler="0 0 324" mass="0.001" material="blue"/>
+    </body>
+    <body name="shrimp_1" pos="0.5193 0.1534 0.814" euler="0 0 517.5"><freejoint/>
+      <geom class="food" type="box" size="0.027 0.012 0.010" pos="0 0 0.010" mass="0.020" material="rice"/>
+      <geom class="food" type="box" size="0.031 0.014 0.005" pos="0 0 0.025" mass="0.012" material="shrimp"/>
+      <geom class="look" size="0.002 0.0141 0.0002" pos="-0.018 0 0.0305" rgba="0.95 0.45 0.25 1"/>
+      <geom class="look" size="0.002 0.0141 0.0002" pos="-0.006 0 0.0305" rgba="0.95 0.45 0.25 1"/>
+      <geom class="look" size="0.002 0.0141 0.0002" pos="0.006 0 0.0305" rgba="0.95 0.45 0.25 1"/>
+      <geom class="look" size="0.002 0.0141 0.0002" pos="0.018 0 0.0305" rgba="0.95 0.45 0.25 1"/>
+    </body>
+    <body name="shrimp_2" pos="0.5048 0.1183 0.814" euler="0 0 517.5"><freejoint/>
+      <geom class="food" type="box" size="0.027 0.012 0.010" pos="0 0 0.010" mass="0.020" material="rice"/>
+      <geom class="food" type="box" size="0.031 0.014 0.005" pos="0 0 0.025" mass="0.012" material="shrimp"/>
+      <geom class="look" size="0.002 0.0141 0.0002" pos="-0.018 0 0.0305" rgba="0.95 0.45 0.25 1"/>
+      <geom class="look" size="0.002 0.0141 0.0002" pos="-0.006 0 0.0305" rgba="0.95 0.45 0.25 1"/>
+      <geom class="look" size="0.002 0.0141 0.0002" pos="0.006 0 0.0305" rgba="0.95 0.45 0.25 1"/>
+      <geom class="look" size="0.002 0.0141 0.0002" pos="0.018 0 0.0305" rgba="0.95 0.45 0.25 1"/>
+    </body>
+
+    <!-- The robot's own plate, standing still. -->
+    <body name="own_plate" pos="0.4300 -0.4400 0.80"><freejoint/>
+      <geom class="dish" size="0.036 0.004" pos="0 0 0.004" mass="0.05" material="gold"/>
+      <geom class="dish" size="0.066 0.003" pos="0 0 0.011" mass="0.10" material="gold"/>
+      <geom class="look" type="cylinder" size="0.052 0.0004" pos="0 0 0.0142" material="porcelain"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0585 0.0000 0.016" euler="0 0 0" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 0.0344 0.016" euler="0 0 36" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 0.0556 0.016" euler="0 0 72" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 0.0556 0.016" euler="0 0 108" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 0.0344 0.016" euler="0 0 144" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0585 0.0000 0.016" euler="0 0 180" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0473 -0.0344 0.016" euler="0 0 216" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="-0.0181 -0.0556 0.016" euler="0 0 252" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0181 -0.0556 0.016" euler="0 0 288" mass="0.001" material="gold"/>
+      <geom class="dish" type="box" size="0.0025 0.0198 0.002" pos="0.0473 -0.0344 0.016" euler="0 0 324" mass="0.001" material="gold"/>
+    </body>
+
+    <!-- Behind the counter: a curtain and two paper lamps. -->
+    <geom class="look" size="0.02 0.02 0.95" pos="1.62 -0.66 0.95" material="turntable"/>
+    <geom class="look" size="0.02 0.02 0.95" pos="1.62 0.66 0.95" material="turntable"/>
+    <geom class="look" size="0.02 0.80 0.025" pos="1.62 0 1.86" material="turntable"/>
+    <geom class="look" size="0.004 0.115 0.20" pos="1.62 -0.48 1.62" material="indigo"/>
+    <geom class="look" size="0.004 0.115 0.20" pos="1.62 -0.24 1.62" material="indigo"/>
+    <geom class="look" size="0.004 0.115 0.20" pos="1.62 0.00 1.62" material="indigo"/>
+    <geom class="look" size="0.004 0.115 0.20" pos="1.62 0.24 1.62" material="indigo"/>
+    <geom class="look" size="0.004 0.115 0.20" pos="1.62 0.48 1.62" material="indigo"/>
+    <geom class="look" type="cylinder" size="0.13 0.001" pos="1.615 0 1.62" euler="0 90 0" material="porcelain"/>
+    <geom class="look" size="0.0015 0.075 0.020" pos="1.613 0 1.635" material="salmon"/>
+    <geom class="look" size="0.0015 0.065 0.022" pos="1.613 0 1.595" material="black"/>
+    <geom class="look" type="cylinder" size="0.003 0.20" pos="1.05 -0.55 2.02" material="black"/>
+    <geom class="look" type="ellipsoid" size="0.10 0.10 0.12" pos="1.05 -0.55 1.74" material="paper"/>
+    <geom class="look" type="cylinder" size="0.045 0.008" pos="1.05 -0.55 1.86" material="black"/>
+    <geom class="look" type="cylinder" size="0.045 0.008" pos="1.05 -0.55 1.62" material="black"/>
+    <geom class="look" type="cylinder" size="0.003 0.20" pos="1.05 0.55 2.02" material="black"/>
+    <geom class="look" type="ellipsoid" size="0.10 0.10 0.12" pos="1.05 0.55 1.74" material="paper"/>
+    <geom class="look" type="cylinder" size="0.045 0.008" pos="1.05 0.55 1.86" material="black"/>
+    <geom class="look" type="cylinder" size="0.045 0.008" pos="1.05 0.55 1.62" material="black"/>
+  </worldbody>
+
+  <actuator>
+    <!-- Torque = 0.8 - 4 x speed: 0.2 rad/s with nothing in the way, at most 0.8 Nm. -->
+    <general name="turntable" joint="turntable" gaintype="fixed" gainprm="0" biastype="affine" biasprm="0.8 0 -4"/>
+  </actuator>
+</mujoco>

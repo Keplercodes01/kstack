@@ -1,0 +1,284 @@
+<!-- The bridge world: a plank bridge on ropes, for balance on ground that gives and
+     for choosing the moment to go. World coordinates, metres: x forward, y left, z
+     up. The robot starts at the origin, facing +x. It needs the full body.
+
+        x = 0.70    a step, 15 cm high
+        x = 1.00    the first platform, 30 cm high
+        x = 1.90    the bridge: nine loose planks, each hung by four ropes from two
+                    cables and laced to the next. It sags and rocks underfoot
+        x = 3.00    halfway, a padded weight swings across at chest height, once
+                    over and back in about 5 s
+        x = 4.10    the second platform, with a flag
+
+     Nothing drives the weight: it was let go from one side and has no friction, so
+     it swings until something stops it. A counterweight above makes it slow.
+
+     Free bodies are logged objects; sites in the worldbody are reference points. -->
+<mujoco model="bridge">
+  <asset>
+    <material name="stone" rgba="0.52 0.55 0.58 1" specular="0.2"/>
+    <material name="post" rgba="0.34 0.20 0.12 1" specular="0.3" shininess="0.4"/>
+    <material name="water" rgba="0.10 0.42 0.58 1" specular="0.9" shininess="0.9" reflectance="0.25"/>
+    <material name="pad" rgba="0.85 0.18 0.14 1" specular="0.5" shininess="0.6"/>
+    <material name="stripe" rgba="0.96 0.94 0.88 1"/>
+    <material name="steel" rgba="0.70 0.72 0.76 1" specular="1" shininess="0.9"/>
+  </asset>
+
+  <default>
+    <default class="stone"><geom type="box" material="stone" friction="1.0 0.005 0.0001"/></default>
+    <default class="look"><geom type="box" contype="0" conaffinity="0" mass="0"/></default>
+    <default class="cable"><geom type="capsule" size="0.012" rgba="0.75 0.62 0.42 1"/></default>
+    <default class="rope"><tendon stiffness="6000" damping="120" width="0.005" rgba="0.80 0.68 0.48 1"/></default>
+    <default class="lace"><tendon stiffness="8000" damping="60" width="0.004" rgba="0.80 0.68 0.48 1"/></default>
+  </default>
+
+  <worldbody>
+    <light pos="0 0 4" dir="0 0 -1" diffuse="0.35 0.35 0.35" castshadow="false"/>
+
+    <!-- The way up, the platforms and the water between them. -->
+    <geom name="step" class="stone" size="0.15 0.60 0.075" pos="0.85 0 0.075" rgba="0.66 0.68 0.70 1"/>
+    <geom name="platform_1" class="stone" size="0.45 0.60 0.15" pos="1.45 0 0.15"/>
+    <geom name="platform_2" class="stone" size="0.45 0.60 0.15" pos="4.550 0 0.15"/>
+    <geom name="water" class="look" size="1.100 2.2 0.0005" pos="3.000 0 0.0005" material="water"/>
+    <site name="platform_1" pos="1.45 0 0.30"/>
+    <site name="platform_2" pos="4.550 0 0.30"/>
+
+    <!-- The flag at the far end. -->
+    <geom type="cylinder" size="0.012 0.75" pos="4.900 0.45 1.05" material="steel"/>
+    <geom class="look" size="0.003 0.19 0.12" pos="4.900 0.25 1.66" material="pad"/>
+
+    <!-- The posts, the two cables and the points the ropes hang from. -->
+    <body name="cables">
+      <geom class="cable" fromto="1.900 -0.7 1.550 2.083 -0.7 1.306"/>
+      <geom class="cable" fromto="2.083 -0.7 1.306 2.267 -0.7 1.106"/>
+      <geom class="cable" fromto="2.267 -0.7 1.106 2.450 -0.7 0.950"/>
+      <geom class="cable" fromto="2.450 -0.7 0.950 2.633 -0.7 0.839"/>
+      <geom class="cable" fromto="2.633 -0.7 0.839 2.817 -0.7 0.772"/>
+      <geom class="cable" fromto="2.817 -0.7 0.772 3.000 -0.7 0.750"/>
+      <geom class="cable" fromto="3.000 -0.7 0.750 3.183 -0.7 0.772"/>
+      <geom class="cable" fromto="3.183 -0.7 0.772 3.367 -0.7 0.839"/>
+      <geom class="cable" fromto="3.367 -0.7 0.839 3.550 -0.7 0.950"/>
+      <geom class="cable" fromto="3.550 -0.7 0.950 3.733 -0.7 1.106"/>
+      <geom class="cable" fromto="3.733 -0.7 1.106 3.917 -0.7 1.306"/>
+      <geom class="cable" fromto="3.917 -0.7 1.306 4.100 -0.7 1.550"/>
+      <geom class="cable" fromto="1.900 -0.7 1.550 1.050 -0.7 0"/>
+      <geom type="box" size="0.035 0.035 0.805" pos="1.900 -0.7 0.805" material="post"/>
+      <geom class="cable" fromto="4.100 -0.7 1.550 4.950 -0.7 0"/>
+      <geom type="box" size="0.035 0.035 0.805" pos="4.100 -0.7 0.805" material="post"/>
+      <geom class="cable" fromto="1.900 0.7 1.550 2.083 0.7 1.306"/>
+      <geom class="cable" fromto="2.083 0.7 1.306 2.267 0.7 1.106"/>
+      <geom class="cable" fromto="2.267 0.7 1.106 2.450 0.7 0.950"/>
+      <geom class="cable" fromto="2.450 0.7 0.950 2.633 0.7 0.839"/>
+      <geom class="cable" fromto="2.633 0.7 0.839 2.817 0.7 0.772"/>
+      <geom class="cable" fromto="2.817 0.7 0.772 3.000 0.7 0.750"/>
+      <geom class="cable" fromto="3.000 0.7 0.750 3.183 0.7 0.772"/>
+      <geom class="cable" fromto="3.183 0.7 0.772 3.367 0.7 0.839"/>
+      <geom class="cable" fromto="3.367 0.7 0.839 3.550 0.7 0.950"/>
+      <geom class="cable" fromto="3.550 0.7 0.950 3.733 0.7 1.106"/>
+      <geom class="cable" fromto="3.733 0.7 1.106 3.917 0.7 1.306"/>
+      <geom class="cable" fromto="3.917 0.7 1.306 4.100 0.7 1.550"/>
+      <geom class="cable" fromto="1.900 0.7 1.550 1.050 0.7 0"/>
+      <geom type="box" size="0.035 0.035 0.805" pos="1.900 0.7 0.805" material="post"/>
+      <geom class="cable" fromto="4.100 0.7 1.550 4.950 0.7 0"/>
+      <geom type="box" size="0.035 0.035 0.805" pos="4.100 0.7 0.805" material="post"/>
+      <site name="c1ar" pos="1.9390 -0.70 1.4943" size="0.006"/>
+      <site name="c1al" pos="1.9390 0.70 1.4943" size="0.006"/>
+      <site name="c1br" pos="2.1090 -0.70 1.2749" size="0.006"/>
+      <site name="c1bl" pos="2.1090 0.70 1.2749" size="0.006"/>
+      <site name="c2ar" pos="2.1830 -0.70 1.1913" size="0.006"/>
+      <site name="c2al" pos="2.1830 0.70 1.1913" size="0.006"/>
+      <site name="c2br" pos="2.3530 -0.70 1.0268" size="0.006"/>
+      <site name="c2bl" pos="2.3530 0.70 1.0268" size="0.006"/>
+      <site name="c3ar" pos="2.4270 -0.70 0.9671" size="0.006"/>
+      <site name="c3al" pos="2.4270 0.70 0.9671" size="0.006"/>
+      <site name="c3br" pos="2.5970 -0.70 0.8574" size="0.006"/>
+      <site name="c3bl" pos="2.5970 0.70 0.8574" size="0.006"/>
+      <site name="c4ar" pos="2.6710 -0.70 0.8216" size="0.006"/>
+      <site name="c4al" pos="2.6710 0.70 0.8216" size="0.006"/>
+      <site name="c4br" pos="2.8410 -0.70 0.7667" size="0.006"/>
+      <site name="c4bl" pos="2.8410 0.70 0.7667" size="0.006"/>
+      <site name="c5ar" pos="2.9150 -0.70 0.7548" size="0.006"/>
+      <site name="c5al" pos="2.9150 0.70 0.7548" size="0.006"/>
+      <site name="c5br" pos="3.0850 -0.70 0.7548" size="0.006"/>
+      <site name="c5bl" pos="3.0850 0.70 0.7548" size="0.006"/>
+      <site name="c6ar" pos="3.1590 -0.70 0.7667" size="0.006"/>
+      <site name="c6al" pos="3.1590 0.70 0.7667" size="0.006"/>
+      <site name="c6br" pos="3.3290 -0.70 0.8216" size="0.006"/>
+      <site name="c6bl" pos="3.3290 0.70 0.8216" size="0.006"/>
+      <site name="c7ar" pos="3.4030 -0.70 0.8574" size="0.006"/>
+      <site name="c7al" pos="3.4030 0.70 0.8574" size="0.006"/>
+      <site name="c7br" pos="3.5730 -0.70 0.9671" size="0.006"/>
+      <site name="c7bl" pos="3.5730 0.70 0.9671" size="0.006"/>
+      <site name="c8ar" pos="3.6470 -0.70 1.0268" size="0.006"/>
+      <site name="c8al" pos="3.6470 0.70 1.0268" size="0.006"/>
+      <site name="c8br" pos="3.8170 -0.70 1.1913" size="0.006"/>
+      <site name="c8bl" pos="3.8170 0.70 1.1913" size="0.006"/>
+      <site name="c9ar" pos="3.8910 -0.70 1.2749" size="0.006"/>
+      <site name="c9al" pos="3.8910 0.70 1.2749" size="0.006"/>
+      <site name="c9br" pos="4.0610 -0.70 1.4943" size="0.006"/>
+      <site name="c9bl" pos="4.0610 0.70 1.4943" size="0.006"/>
+      <site name="start_r" pos="1.780 -0.4 0.285" size="0.006"/>
+      <site name="end_r" pos="4.220 -0.4 0.285" size="0.006"/>
+      <site name="start_l" pos="1.780 0.4 0.285" size="0.006"/>
+      <site name="end_l" pos="4.220 0.4 0.285" size="0.006"/>
+    </body>
+
+    <!-- The planks, 22 cm deep, 90 cm wide, 3 kg each. -->
+    <body name="plank_1" pos="2.024 0 0.285"><freejoint/>
+      <geom type="box" size="0.110 0.45 0.015" mass="3.0" rgba="0.56 0.38 0.22 1" friction="1.0 0.005 0.0001"/>
+      <site name="p1ar" pos="-0.085 -0.44 0.015" size="0.006"/>
+      <site name="p1al" pos="-0.085 0.44 0.015" size="0.006"/>
+      <site name="p1br" pos="0.085 -0.44 0.015" size="0.006"/>
+      <site name="p1bl" pos="0.085 0.44 0.015" size="0.006"/>
+      <site name="p1r" pos="0 -0.4 0" size="0.006"/>
+      <site name="p1l" pos="0 0.4 0" size="0.006"/>
+    </body>
+    <body name="plank_2" pos="2.268 0 0.285"><freejoint/>
+      <geom type="box" size="0.110 0.45 0.015" mass="3.0" rgba="0.62 0.43 0.26 1" friction="1.0 0.005 0.0001"/>
+      <site name="p2ar" pos="-0.085 -0.44 0.015" size="0.006"/>
+      <site name="p2al" pos="-0.085 0.44 0.015" size="0.006"/>
+      <site name="p2br" pos="0.085 -0.44 0.015" size="0.006"/>
+      <site name="p2bl" pos="0.085 0.44 0.015" size="0.006"/>
+      <site name="p2r" pos="0 -0.4 0" size="0.006"/>
+      <site name="p2l" pos="0 0.4 0" size="0.006"/>
+    </body>
+    <body name="plank_3" pos="2.512 0 0.285"><freejoint/>
+      <geom type="box" size="0.110 0.45 0.015" mass="3.0" rgba="0.56 0.38 0.22 1" friction="1.0 0.005 0.0001"/>
+      <site name="p3ar" pos="-0.085 -0.44 0.015" size="0.006"/>
+      <site name="p3al" pos="-0.085 0.44 0.015" size="0.006"/>
+      <site name="p3br" pos="0.085 -0.44 0.015" size="0.006"/>
+      <site name="p3bl" pos="0.085 0.44 0.015" size="0.006"/>
+      <site name="p3r" pos="0 -0.4 0" size="0.006"/>
+      <site name="p3l" pos="0 0.4 0" size="0.006"/>
+    </body>
+    <body name="plank_4" pos="2.756 0 0.285"><freejoint/>
+      <geom type="box" size="0.110 0.45 0.015" mass="3.0" rgba="0.62 0.43 0.26 1" friction="1.0 0.005 0.0001"/>
+      <site name="p4ar" pos="-0.085 -0.44 0.015" size="0.006"/>
+      <site name="p4al" pos="-0.085 0.44 0.015" size="0.006"/>
+      <site name="p4br" pos="0.085 -0.44 0.015" size="0.006"/>
+      <site name="p4bl" pos="0.085 0.44 0.015" size="0.006"/>
+      <site name="p4r" pos="0 -0.4 0" size="0.006"/>
+      <site name="p4l" pos="0 0.4 0" size="0.006"/>
+    </body>
+    <body name="plank_5" pos="3.000 0 0.285"><freejoint/>
+      <geom type="box" size="0.110 0.45 0.015" mass="3.0" rgba="0.56 0.38 0.22 1" friction="1.0 0.005 0.0001"/>
+      <site name="p5ar" pos="-0.085 -0.44 0.015" size="0.006"/>
+      <site name="p5al" pos="-0.085 0.44 0.015" size="0.006"/>
+      <site name="p5br" pos="0.085 -0.44 0.015" size="0.006"/>
+      <site name="p5bl" pos="0.085 0.44 0.015" size="0.006"/>
+      <site name="p5r" pos="0 -0.4 0" size="0.006"/>
+      <site name="p5l" pos="0 0.4 0" size="0.006"/>
+    </body>
+    <body name="plank_6" pos="3.244 0 0.285"><freejoint/>
+      <geom type="box" size="0.110 0.45 0.015" mass="3.0" rgba="0.62 0.43 0.26 1" friction="1.0 0.005 0.0001"/>
+      <site name="p6ar" pos="-0.085 -0.44 0.015" size="0.006"/>
+      <site name="p6al" pos="-0.085 0.44 0.015" size="0.006"/>
+      <site name="p6br" pos="0.085 -0.44 0.015" size="0.006"/>
+      <site name="p6bl" pos="0.085 0.44 0.015" size="0.006"/>
+      <site name="p6r" pos="0 -0.4 0" size="0.006"/>
+      <site name="p6l" pos="0 0.4 0" size="0.006"/>
+    </body>
+    <body name="plank_7" pos="3.488 0 0.285"><freejoint/>
+      <geom type="box" size="0.110 0.45 0.015" mass="3.0" rgba="0.56 0.38 0.22 1" friction="1.0 0.005 0.0001"/>
+      <site name="p7ar" pos="-0.085 -0.44 0.015" size="0.006"/>
+      <site name="p7al" pos="-0.085 0.44 0.015" size="0.006"/>
+      <site name="p7br" pos="0.085 -0.44 0.015" size="0.006"/>
+      <site name="p7bl" pos="0.085 0.44 0.015" size="0.006"/>
+      <site name="p7r" pos="0 -0.4 0" size="0.006"/>
+      <site name="p7l" pos="0 0.4 0" size="0.006"/>
+    </body>
+    <body name="plank_8" pos="3.732 0 0.285"><freejoint/>
+      <geom type="box" size="0.110 0.45 0.015" mass="3.0" rgba="0.62 0.43 0.26 1" friction="1.0 0.005 0.0001"/>
+      <site name="p8ar" pos="-0.085 -0.44 0.015" size="0.006"/>
+      <site name="p8al" pos="-0.085 0.44 0.015" size="0.006"/>
+      <site name="p8br" pos="0.085 -0.44 0.015" size="0.006"/>
+      <site name="p8bl" pos="0.085 0.44 0.015" size="0.006"/>
+      <site name="p8r" pos="0 -0.4 0" size="0.006"/>
+      <site name="p8l" pos="0 0.4 0" size="0.006"/>
+    </body>
+    <body name="plank_9" pos="3.976 0 0.285"><freejoint/>
+      <geom type="box" size="0.110 0.45 0.015" mass="3.0" rgba="0.56 0.38 0.22 1" friction="1.0 0.005 0.0001"/>
+      <site name="p9ar" pos="-0.085 -0.44 0.015" size="0.006"/>
+      <site name="p9al" pos="-0.085 0.44 0.015" size="0.006"/>
+      <site name="p9br" pos="0.085 -0.44 0.015" size="0.006"/>
+      <site name="p9bl" pos="0.085 0.44 0.015" size="0.006"/>
+      <site name="p9r" pos="0 -0.4 0" size="0.006"/>
+      <site name="p9l" pos="0 0.4 0" size="0.006"/>
+    </body>
+
+    <!-- The weight and its frame. -->
+    <geom type="box" size="0.05 0.05 1.50" pos="3.0 -1.55 1.50" material="post"/>
+    <geom type="box" size="0.05 0.05 1.50" pos="3.0 1.55 1.50" material="post"/>
+    <geom class="look" size="0.03 1.55 0.05" pos="3.09 0 3.0" material="post"/>
+    <geom class="look" size="0.03 1.55 0.05" pos="2.91 0 3.0" material="post"/>
+    <body name="weight" pos="3.0 0 3.0" euler="40 0 0">
+      <joint name="weight" axis="1 0 0"/>
+      <geom class="look" type="cylinder" size="0.012 0.8" pos="0 0 0" material="steel"/>
+      <geom type="capsule" fromto="0 0 -0.05 0 0 -1.56" size="0.012" material="steel" mass="0.001"/>
+      <geom type="sphere" size="0.14" pos="0 0 -1.70" mass="5" material="pad" solref="0.03 1"/>
+      <geom class="look" type="cylinder" size="0.1405 0.025" pos="0 0 -1.70" material="stripe"/>
+      <geom type="cylinder" size="0.11 0.05" pos="0 0 0.80" mass="6.83" material="steel"/>
+    </body>
+    <site name="weight_lowest" pos="3.0 0 1.30"/>
+  </worldbody>
+
+  <!-- The ropes pull but never push; the laces keep the planks apart. -->
+  <tendon>
+    <spatial class="rope" springlength="0 1.2210"><site site="p1ar"/><site site="c1ar"/></spatial>
+    <spatial class="rope" springlength="0 1.2210"><site site="p1al"/><site site="c1al"/></spatial>
+    <spatial class="rope" springlength="0 1.0077"><site site="p1br"/><site site="c1br"/></spatial>
+    <spatial class="rope" springlength="0 1.0077"><site site="p1bl"/><site site="c1bl"/></spatial>
+    <spatial class="rope" springlength="0 0.9272"><site site="p2ar"/><site site="c2ar"/></spatial>
+    <spatial class="rope" springlength="0 0.9272"><site site="p2al"/><site site="c2al"/></spatial>
+    <spatial class="rope" springlength="0 0.7706"><site site="p2br"/><site site="c2br"/></spatial>
+    <spatial class="rope" springlength="0 0.7706"><site site="p2bl"/><site site="c2bl"/></spatial>
+    <spatial class="rope" springlength="0 0.7146"><site site="p3ar"/><site site="c3ar"/></spatial>
+    <spatial class="rope" springlength="0 0.7146"><site site="p3al"/><site site="c3al"/></spatial>
+    <spatial class="rope" springlength="0 0.6137"><site site="p3br"/><site site="c3br"/></spatial>
+    <spatial class="rope" springlength="0 0.6137"><site site="p3bl"/><site site="c3bl"/></spatial>
+    <spatial class="rope" springlength="0 0.5814"><site site="p4ar"/><site site="c4ar"/></spatial>
+    <spatial class="rope" springlength="0 0.5814"><site site="p4al"/><site site="c4al"/></spatial>
+    <spatial class="rope" springlength="0 0.5328"><site site="p4br"/><site site="c4br"/></spatial>
+    <spatial class="rope" springlength="0 0.5328"><site site="p4bl"/><site site="c4bl"/></spatial>
+    <spatial class="rope" springlength="0 0.5224"><site site="p5ar"/><site site="c5ar"/></spatial>
+    <spatial class="rope" springlength="0 0.5224"><site site="p5al"/><site site="c5al"/></spatial>
+    <spatial class="rope" springlength="0 0.5224"><site site="p5br"/><site site="c5br"/></spatial>
+    <spatial class="rope" springlength="0 0.5224"><site site="p5bl"/><site site="c5bl"/></spatial>
+    <spatial class="rope" springlength="0 0.5328"><site site="p6ar"/><site site="c6ar"/></spatial>
+    <spatial class="rope" springlength="0 0.5328"><site site="p6al"/><site site="c6al"/></spatial>
+    <spatial class="rope" springlength="0 0.5814"><site site="p6br"/><site site="c6br"/></spatial>
+    <spatial class="rope" springlength="0 0.5814"><site site="p6bl"/><site site="c6bl"/></spatial>
+    <spatial class="rope" springlength="0 0.6137"><site site="p7ar"/><site site="c7ar"/></spatial>
+    <spatial class="rope" springlength="0 0.6137"><site site="p7al"/><site site="c7al"/></spatial>
+    <spatial class="rope" springlength="0 0.7146"><site site="p7br"/><site site="c7br"/></spatial>
+    <spatial class="rope" springlength="0 0.7146"><site site="p7bl"/><site site="c7bl"/></spatial>
+    <spatial class="rope" springlength="0 0.7706"><site site="p8ar"/><site site="c8ar"/></spatial>
+    <spatial class="rope" springlength="0 0.7706"><site site="p8al"/><site site="c8al"/></spatial>
+    <spatial class="rope" springlength="0 0.9272"><site site="p8br"/><site site="c8br"/></spatial>
+    <spatial class="rope" springlength="0 0.9272"><site site="p8bl"/><site site="c8bl"/></spatial>
+    <spatial class="rope" springlength="0 1.0077"><site site="p9ar"/><site site="c9ar"/></spatial>
+    <spatial class="rope" springlength="0 1.0077"><site site="p9al"/><site site="c9al"/></spatial>
+    <spatial class="rope" springlength="0 1.2210"><site site="p9br"/><site site="c9br"/></spatial>
+    <spatial class="rope" springlength="0 1.2210"><site site="p9bl"/><site site="c9bl"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="start_r"/><site site="p1r"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p1r"/><site site="p2r"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p2r"/><site site="p3r"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p3r"/><site site="p4r"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p4r"/><site site="p5r"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p5r"/><site site="p6r"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p6r"/><site site="p7r"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p7r"/><site site="p8r"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p8r"/><site site="p9r"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p9r"/><site site="end_r"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="start_l"/><site site="p1l"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p1l"/><site site="p2l"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p2l"/><site site="p3l"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p3l"/><site site="p4l"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p4l"/><site site="p5l"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p5l"/><site site="p6l"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p6l"/><site site="p7l"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p7l"/><site site="p8l"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p8l"/><site site="p9l"/></spatial>
+    <spatial class="lace" springlength="0.244"><site site="p9l"/><site site="end_l"/></spatial>
+  </tendon>
+</mujoco>

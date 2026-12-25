@@ -1,6 +1,6 @@
 """The console: one world, one agent conversation, watched and prompted from a browser.
 
-    kstack [--scene plain|grab|steps|primary|<scene.xml>] [--model claude-opus-5-6] [--effort low]
+    kstack [--scene plain|grab|steps|primary|machine|sushi|dojo|bridge|<scene.xml>] [--model claude-opus-5-6] [--effort low]
 
 It starts the world and opens the page. The world runs from then on and never
 pauses. Each request on the page goes to the same agent conversation (Claude

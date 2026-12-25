@@ -552,12 +552,13 @@ def load_body(
     _add_stage(spec)
     _add_head_camera(spec, robot)
     _add_outside_camera(spec, robot.pelvis, height)
+    motors = len(spec.actuators)  # the robot's; a scene may bring its own after them, like a turntable's
     if build_scene:
         build_scene(spec)
     model = spec.compile()
 
     joints = []
-    for actuator in range(model.nu):
+    for actuator in range(motors):
         joint_id = model.actuator_trnid[actuator, 0]
         name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, joint_id)
         slides = model.jnt_type[joint_id] == mujoco.mjtJoint.mjJNT_SLIDE

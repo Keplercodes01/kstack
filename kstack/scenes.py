@@ -40,6 +40,10 @@ WORLDS = {
     "grab": "Grab",  # objects on a table within reach: the hands, without a walk first
     "steps": "Steps",  # a step, stairs and a ramp: balance and placing the feet
     "primary": "Room",  # everything together
+    "machine": "Machine",  # a chain reaction to repair and set off: precise placing, cause and effect
+    "sushi": "Sushi",  # a counter that never stops turning: timing, a target that moves while the agent thinks
+    "dojo": "Dojo",  # a bag, a wooden dummy and a speed ball: speed, force, and things that hit back
+    "bridge": "Bridge",  # hanging planks and a swinging weight: balance on ground that moves; needs the full body
 }
 PREFIX = "scene/"  # scene names inside the model, so they never clash with the robot's
 

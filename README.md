@@ -98,7 +98,7 @@ The past is not kept for the agent, in a file or a tool: the motion file says wh
 The easiest way to drive the robot (see [Install](#install)). `kstack`, or the kstack app on a Mac, starts the world and opens a page in your browser, where you prompt the agent and watch it work:
 
 ```
-kstack [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body upper|full] [--host 0.0.0.0]
+kstack [--scene plain|grab|steps|primary|machine|sushi|dojo|bridge|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body upper|full] [--host 0.0.0.0]
 ```
 
 In a clone, `.venv/bin/python -m console` does the same, without making the app.
@@ -118,7 +118,7 @@ Requires Python 3.11+. On macOS the viewer needs `mjpython`, which comes with Mu
 ```
 python3 -m venv .venv && .venv/bin/pip install "mujoco>=4.0" "mcp>=2.0" pillow
 .venv/bin/mjpython -m kstack serve --workspace ~/dev/kstack-agents/claude-code \
-    [--scene plain|grab|steps|primary|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body upper|full] \
+    [--scene plain|grab|steps|primary|machine|sushi|dojo|bridge|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body upper|full] \
     [--rollouts DIR] [--headless]
 ```
 
@@ -145,7 +145,7 @@ Other commands:
 
 In the viewer, double-click an object to select it, then hold Ctrl and drag with the right mouse button to pull it.
 
-**Worlds.** Four come with kstack, each for testing something the others don't. Pick one with `--scene <name>` or from the console's WORLD dropdown:
+**Worlds.** Eight come with kstack, each for testing something the others don't. Pick one with `--scene <name>` or from the console's WORLD dropdown:
 
 | `--scene` | What's in it | What it tests |
 |---|---|---|
@@ -153,6 +153,10 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 | `grab` | A table within reach: a can, two cubes, a ball and a bowl | The hands, without a walk first; works with the upper body |
 | `steps` | A 10 cm step, a staircase and a 10° ramp | Balance and placing the feet |
 | `primary` (the Room; the console's default) | A table, a shelf, a platform, a football and a goal, a stool, and blocks to stack, a short walk away in each direction | Everything together |
+| `machine` | A table-top chain reaction: a ball, two ramps, a seesaw, eight dominoes, a hammer and a bell. One ramp is out of line and one domino is missing | Precise placing, cause and effect; works with the upper body |
+| `sushi` | A counter with a turntable that never stops, carrying plates of food and cups past the robot | Timing: the target moves while the agent thinks; works with the upper body |
+| `dojo` | A heavy bag, a wooden dummy with sprung arms and a speed ball | Speed, force, and things that hit back; works with the upper body |
+| `bridge` | Two platforms joined by loose planks hung on ropes, with a weight swinging across halfway | Balance on ground that moves, and when to go; needs `--body full` |
 
 `--scene` also takes any plain MuJoCo XML file in world coordinates. Every free body in it becomes a tracked object, never shown to the agent. Without a scene, `serve` and `play` give an empty floor.
 
