@@ -170,6 +170,9 @@ optgroup, option { background: #061220; color: var(--ink); }
 #lens { bottom: 16px; left: 16px; padding: 0; display: flex; }
 #lens button { width: 32px; height: 30px; color: var(--neon); font-size: 18px; line-height: 1; }
 #lens button + button { border-left: 1px solid var(--line2); }
+.orbit { top: 50%; width: 36px; height: 56px; margin-top: -28px; padding: 0; color: var(--neon); font-size: 24px; line-height: 1; opacity: 0.7; }
+#turnLeft { left: 16px; } #turnRight { right: 16px; }
+.orbit:hover { opacity: 1; background: rgb(41 224 255 / 0.18); }
 #lens button:hover { background: rgb(41 224 255 / 0.18); }
 #agentHud { bottom: 16px; right: 16px; color: var(--dim); }
 #agentHud.on { color: #001018; background: var(--neon); border-color: var(--neon); box-shadow: var(--glow); }
@@ -219,6 +222,7 @@ optgroup, option { background: #061220; color: var(--ink); }
 <header>
   <div class="brand">kstack <span id="version" title="The version of kstack running"></span></div>
   <label class="ctl">WORLD <select id="worldPick" aria-label="World"></select></label>
+  <label class="ctl" id="startCtl" title="Where in this world the robot starts">START <select id="start" aria-label="Start"></select></label>
   <label class="ctl">ROBOT <select id="robot" aria-label="Robot"></select></label>
   <label class="ctl">BODY <select id="body" aria-label="Body"></select></label>
   <label class="ctl">HANDS <select id="hands" aria-label="Hands"></select></label>
@@ -257,6 +261,8 @@ optgroup, option { background: #061220; color: var(--ink); }
         <img id="video" alt="The robot in its world, live">
         <div class="hud" id="clock">T+ 0.0 s</div>
         <div class="hud" id="live">LIVE</div>
+        <button class="hud orbit" id="turnLeft" title="Turn the camera left" aria-label="Turn the camera left">‹</button>
+        <button class="hud orbit" id="turnRight" title="Turn the camera right" aria-label="Turn the camera right">›</button>
         <div class="hud" id="lens"><button id="farther" title="Zoom out" aria-label="Zoom out">−</button><button id="closer" title="Zoom in" aria-label="Zoom in">+</button></div>
         <div class="hud" id="agentHud">AGENT IDLE</div>
       </div>
@@ -290,18 +296,21 @@ optgroup, option { background: #061220; color: var(--ink); }
 <script>
 {
 const $ = (id) => document.getElementById(id);
-const log = $("log"), col = $("col"), prompt = $("prompt"), send = $("send"), model = $("model"), voice = $("voice"), effortBar = $("effort"), picks = { world: $("worldPick"), robot: $("robot"), body: $("body"), hands: $("hands") };
+const log = $("log"), col = $("col"), prompt = $("prompt"), send = $("send"), model = $("model"), voice = $("voice"), effortBar = $("effort"), picks = { world: $("worldPick"), start: $("start"), robot: $("robot"), body: $("body"), hands: $("hands") };
 const LOGO = `██╗  ██╗███████╗████████╗ █████╗  ██████╗██╗  ██╗
 ██║ ██╔╝██╔════╝╚══██╔══╝██╔══██╗██╔════╝██║ ██╔╝
 █████╔╝ ███████╗   ██║   ███████║██║     █████╔╝
 ██╔═██╗ ╚════██║   ██║   ██╔══██║██║     ██╔═██╗
 ██║  ██╗███████║   ██║   ██║  ██║╚██████╗██║  ██╗
 ╚═╝  ╚═╝╚══════╝   ╚═╝   ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝`;
-const tries = {  // what to ask for, by world; any other file gets the plain one's first two
+const tries = {  // what to ask for, by world and start; any other file gets the plain one's first two
   plain: ["Squat down and stand back up.", "Wave with your right hand.", "Walk to the first line.", "Turn around to face the red circle."],
-  grab: ["Pick up the red cube.", "Put the orange ball in the bowl.", "Stack the red cube on the green one.", "Push the can to the far edge of the table."],
-  steps: ["Step onto the low step.", "Walk up the ramp.", "Climb the stairs.", "Stand on one leg."],
-  primary: ["Squat down and stand back up.", "Wave with your right hand.", "Walk to the table.", "Kick the football into the goal."],
+  "primary middle": ["Look around and tell me what is in this room.", "Walk to the kitchen.", "Squat down and stand back up.", "Sit down on the sofa."],
+  "primary kitchen": ["Pick up the apple and put it on the plate.", "Open the cupboard and tell me what is inside.", "Put the white mug in the sink.", "Lift the pan off the hob by its handle."],
+  "primary living": ["Put the orange book on the shelf with the others.", "Take the yellow book out of the shelf.", "Stack the three blocks on the coffee table.", "Point at the lamp."],
+  "primary dojo": ["Punch the heavy bag as hard as you can.", "Hit the speed ball and keep it going.", "Knock each arm of the wooden dummy, one after the other.", "Push the bag away and stop it when it swings back."],
+  "primary platform": ["Step up onto the platform.", "Put one foot on the step.", "Stand on one leg.", "Step up, turn around and come back down."],
+  bridge: ["Step up onto the first platform.", "Cross the bridge without being hit by the weight.", "Put one foot on the first plank and feel it give.", "Squat down and stand back up."],
 };
 const looks = { head: "through its eyes", outside: "from outside" };
 const families = [["claude-opus", "Opus"], ["claude-sonnet", "Sonnet"], ["claude-haiku", "Haiku"], ["claude-fable", "Fable · usage credits"], ["gpt-", "GPT · Codex"], ["gemini-", "Gemini · Antigravity"]];
@@ -345,7 +354,7 @@ function hello() {
   const h = el("h1", "", "AWAITING ORDERS ");
   h.append(el("span", "cursor"));
   const list = el("div", "tries");
-  (tries[about.choice?.world] ?? tries.plain.slice(0, 2)).forEach((text, i) => {
+  (tries[`${about.choice?.world} ${about.choice?.start}`] ?? tries[about.choice?.world] ?? tries.plain.slice(0, 2)).forEach((text, i) => {
     const b = el("button");
     b.append(el("span", "", `[${i + 1}]`), document.createTextNode(text));
     b.onclick = () => { prompt.value = text; grow(); prompt.focus(); };
@@ -511,6 +520,9 @@ function showChoice() {  // the dropdowns as the world is; the hands are the rob
   const hands = Object.entries(about.robots[about.choice.robot].hands);
   picks.hands.replaceChildren(...hands.map(([id, name]) => new Option(name, id)));
   picks.hands.disabled = hands.length < 2;
+  const starts = about.starts[about.choice.world];
+  $("startCtl").hidden = !starts.length;
+  picks.start.replaceChildren(...starts.map((name) => new Option(name[0].toUpperCase() + name.slice(1).replaceAll("_", " "), name)));
   for (const key in picks) picks[key].value = about.choice[key];
 }
 
@@ -641,6 +653,11 @@ effortBar.onkeydown = (e) => {
 send.onclick = submit;
 $("stop").onclick = () => fetch("/stop", { method: "POST" });
 for (const [id, by] of [["closer", 1], ["farther", -1]]) $(id).onclick = () => fetch("/zoom", { method: "POST", body: JSON.stringify({ by }) });
+/* each arrow moves the camera that way round the robot, to the next of its eight sides */
+for (const [id, by] of [["turnRight", 1], ["turnLeft", 7]]) $(id).onclick = () => {
+  about.view = (about.view + by) % 8;
+  fetch("/view", { method: "POST", body: JSON.stringify({ view: about.view }) });
+};
 $("new").onclick = () => {
   if (!confirm("Start a new world? The robot and the agent's conversation both start over.")) return;
   fetch("/new", { method: "POST" });

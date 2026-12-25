@@ -1,164 +1,442 @@
-<!-- The primary world: a room-sized space, about 6.5 x 6.5 m, with the robot in
-     the middle and a station in each direction, so most tasks start with a walk.
-     Everything is in world coordinates, metres: x forward, y left, z up. The
-     robot's pelvis starts at (0, 0, 1.04), facing +x, its feet on a painted
-     home circle at the origin.
+<!-- The Room: a walled room, 8 x 7 m, with everything to do in it. World
+     coordinates, metres: x forward, y left, z up. A place to start stands in front
+     of each part, so it can be used with the pinned upper body; with the full body
+     the robot can also walk from one to another.
 
-        ahead  (+x, 2 m)      table: red cube, green target, yellow can, blue bowl;
-                              a bin on the floor at its right
-        right  (-y, 2.2 m)    a low platform to step onto; a shelf with a box and a book
-        left   (+y, 1.6 m)    a football, and a goal 3.2 m out
-        behind (-x, 1.8 m)    a stool to sit on (back right); a coffee table with
-                              three blocks to stack (back left)
+        start_middle     on the open floor, facing the kitchen
+        start_kitchen    ahead (+x): a counter 80 cm high with a sink, a hob, a drawer
+                         and a cupboard that open; mugs, a plate, fruit, milk, a pan
+        start_living     left (+y): a bookshelf and a side table; behind it a sofa and
+                         a coffee table with three blocks
+        start_dojo       back right: a heavy bag, a wooden dummy and a speed ball
+        start_platform   front right: a step and a platform, 15 and 30 cm high
+
+     The walls are solid, but drawn only from inside: a camera behind one sees in,
+     as into a doll's house.
 
      Free bodies are logged objects; sites in the worldbody are reference points. -->
 <mujoco model="primary">
+  <asset>
+    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.05 0.06 0.10" rgb2="0.01 0.01 0.03" width="128" height="768"/>
+    <texture name="boards" type="2d" builtin="checker" rgb1="0.25 0.17 0.12" rgb2="0.21 0.14 0.10" width="256" height="256" mark="edge" markrgb="0.13 0.09 0.06"/>
+    <material name="boards" texture="boards" texrepeat="4 14" specular="0.2" shininess="0.3"/>
+    <texture name="tiles" type="2d" builtin="flat" rgb1="0.13 0.20 0.24" rgb2="0.13 0.20 0.24" width="64" height="64" mark="edge" markrgb="0.07 0.11 0.13"/>
+    <material name="tiles" texture="tiles" texrepeat="1 1" specular="0"/>
+    <texture name="tatami" type="2d" builtin="checker" rgb1="0.24 0.27 0.20" rgb2="0.20 0.23 0.17" width="128" height="128"/>
+    <material name="tatami" texture="tatami" texrepeat="3 3"/>
+    <material name="wall" rgba="0.17 0.18 0.21 1" specular="0"/>
+    <material name="accent" rgba="0.10 0.17 0.21 1" specular="0"/>
+    <material name="trim" rgba="0.08 0.085 0.10 1" specular="0"/>
+    <material name="glass" rgba="0.07 0.12 0.26 1" specular="0" emission="0.15"/>
+    <material name="door" rgba="0.23 0.15 0.10 1"/>
+    <material name="cabinet" rgba="0.12 0.14 0.17 1" specular="0.3" shininess="0.4"/>
+    <material name="top" rgba="0.24 0.25 0.28 1" specular="0.6" shininess="0.7"/>
+    <material name="oak" rgba="0.38 0.26 0.17 1" specular="0.2"/>
+    <material name="steel" rgba="0.55 0.57 0.61 1" specular="1" shininess="0.8"/>
+    <material name="black" rgba="0.05 0.05 0.06 1" specular="0.6" shininess="0.7"/>
+    <material name="fabric" rgba="0.20 0.24 0.33 1" specular="0"/>
+    <material name="cushion" rgba="0.60 0.34 0.16 1" specular="0"/>
+    <material name="rug" rgba="0.22 0.21 0.25 1" specular="0"/>
+    <material name="leaf" rgba="0.15 0.34 0.20 1" specular="0.1"/>
+    <material name="white" rgba="0.96 0.96 0.95 1" specular="0.6" shininess="0.7"/>
+    <material name="paper" rgba="0.95 0.92 0.84 1"/>
+    <material name="shade" rgba="1.0 0.78 0.45 1" emission="0.6"/>
+    <material name="red" rgba="0.78 0.17 0.15 1" specular="0.4"/>
+    <material name="blue" rgba="0.17 0.33 0.68 1" specular="0.4"/>
+    <material name="green" rgba="0.22 0.55 0.32 1" specular="0.4"/>
+    <material name="yellow" rgba="0.94 0.74 0.20 1" specular="0.4"/>
+    <material name="grey" rgba="0.42 0.45 0.50 1" specular="0.4"/>
+    <material name="orange" rgba="0.95 0.52 0.12 1" specular="0.3"/>
+    <material name="leather" rgba="0.62 0.09 0.09 1" specular="0.6" shininess="0.6"/>
+    <material name="band" rgba="0.95 0.93 0.88 1" specular="0.3"/>
+    <material name="timber" rgba="0.22 0.14 0.09 1" specular="0.3" shininess="0.4"/>
+    <material name="trunk" rgba="0.45 0.27 0.15 1" specular="0.4" shininess="0.5"/>
+    <material name="pale" rgba="0.62 0.45 0.27 1" specular="0.4" shininess="0.5"/>
+    <material name="chain" rgba="0.75 0.77 0.80 1" specular="1" shininess="0.9"/>
+    <material name="sun" rgba="0.80 0.10 0.12 1"/>
+    <!-- One-sided sheets: drawn from inside the room, not from behind. -->
+    <mesh name="flat_1_3x3_5" inertia="shell" vertex="-1.3 -3.5 0  -1.3 3.5 0  1.3 -3.5 0  1.3 3.5 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_4x1_3" inertia="shell" vertex="-4.0 -1.3 0  -4.0 1.3 0  4.0 -1.3 0  4.0 1.3 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_0_05x3_5" inertia="shell" vertex="-0.05 -3.5 0  -0.05 3.5 0  0.05 -3.5 0  0.05 3.5 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_4x0_05" inertia="shell" vertex="-4.0 -0.05 0  -4.0 0.05 0  4.0 -0.05 0  4.0 0.05 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_1_05x0_50" inertia="shell" vertex="-1.05 -0.5 0  -1.05 0.5 0  1.05 -0.5 0  1.05 0.5 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_1_00x0_44" inertia="shell" vertex="-1.0 -0.44 0  -1.0 0.44 0  1.0 -0.44 0  1.0 0.44 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_0_02x0_05" inertia="shell" vertex="-0.02 -0.05 0  -0.02 0.05 0  0.02 -0.05 0  0.02 0.05 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_0_95x0_60" inertia="shell" vertex="-0.95 -0.6 0  -0.95 0.6 0  0.95 -0.6 0  0.95 0.6 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_0_42x0_53" inertia="shell" vertex="-0.42 -0.53 0  -0.42 0.53 0  0.42 -0.53 0  0.42 0.53 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_0_45x0_75" inertia="shell" vertex="-0.45 -0.75 0  -0.45 0.75 0  0.45 -0.75 0  0.45 0.75 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_0_40x0_33" inertia="shell" vertex="-0.4 -0.33 0  -0.4 0.33 0  0.4 -0.33 0  0.4 0.33 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_0_32x0_42" inertia="shell" vertex="-0.32 -0.42 0  -0.32 0.42 0  0.32 -0.42 0  0.32 0.42 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_0_28x0_38" inertia="shell" vertex="-0.28 -0.38 0  -0.28 0.38 0  0.28 -0.38 0  0.28 0.38 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_0_10x0_38" inertia="shell" vertex="-0.1 -0.38 0  -0.1 0.38 0  0.1 -0.38 0  0.1 0.38 0" face="0 2 3  0 3 1"/>
+    <mesh name="flat_0_25x1_85" inertia="shell" vertex="-0.25 -1.85 0  -0.25 1.85 0  0.25 -1.85 0  0.25 1.85 0" face="0 2 3  0 3 1" texcoord="0 0 0 37 5 0 5 37"/>
+    <mesh name="flat_0_42x0_42" inertia="shell" vertex="-0.42 -0.42 0  -0.42 0.42 0  0.42 -0.42 0  0.42 0.42 0" face="0 2 3  0 3 1"/>
+    <mesh name="sun" inertia="shell" vertex="0.2400 0.0000 0  0.2318 0.0621 0  0.2078 0.1200 0  0.1697 0.1697 0  0.1200 0.2078 0  0.0621 0.2318 0  0.0000 0.2400 0  -0.0621 0.2318 0  -0.1200 0.2078 0  -0.1697 0.1697 0  -0.2078 0.1200 0  -0.2318 0.0621 0  -0.2400 0.0000 0  -0.2318 -0.0621 0  -0.2078 -0.1200 0  -0.1697 -0.1697 0  -0.1200 -0.2078 0  -0.0621 -0.2318 0  -0.0000 -0.2400 0  0.0621 -0.2318 0  0.1200 -0.2078 0  0.1697 -0.1697 0  0.2078 -0.1200 0  0.2318 -0.0621 0 " face="0 1 2  0 2 3  0 3 4  0 4 5  0 5 6  0 6 7  0 7 8  0 8 9  0 9 10  0 10 11  0 11 12  0 12 13  0 13 14  0 14 15  0 15 16  0 16 17  0 17 18  0 18 19  0 19 20  0 20 21  0 21 22  0 22 23"/>
+  </asset>
+
   <default>
-    <default class="wood">
-      <geom type="box" rgba="0.72 0.56 0.40 1"/>
-    </default>
-    <default class="white">
-      <geom rgba="0.95 0.95 0.95 1"/>
-    </default>
-    <default class="paint">
-      <geom contype="0" conaffinity="0"/>
-    </default>
+    <default class="look"><geom type="box" contype="0" conaffinity="0" mass="0"/></default>
+    <default class="flat"><geom type="mesh" contype="0" conaffinity="0" mass="0"/></default>
+    <default class="solid"><geom type="plane" group="3"/></default>
+    <default class="timber"><geom type="box" material="timber"/></default>
+    <default class="oak"><geom type="box" material="oak"/></default>
+    <default class="cabinet"><geom type="box" material="cabinet"/></default>
+    <default class="top"><geom type="box" material="top"/></default>
   </default>
 
   <worldbody>
-    <light pos="0 0 4" dir="0 0 -1" diffuse="0.35 0.35 0.35" castshadow="false"/>
+    <!-- Its own light, the same everywhere in the room, which is a dark one at night: what is there to
+         be picked up stands out against it. -->
+    <light directional="true" pos="0 0 5" dir="-0.25 -0.35 -1" diffuse="0.24 0.23 0.21" specular="0.1 0.1 0.1"/>
+    <light directional="true" pos="0 0 5" dir="0.6 0.5 -0.6" diffuse="0.06 0.06 0.07" specular="0 0 0" castshadow="false"/>
 
-    <!-- Home: a 80 cm circle of paint under the robot's feet. -->
-    <geom name="home" class="paint" type="cylinder" size="0.40 0.0005" pos="0 0 0.0005" rgba="0.55 0.55 0.62 1"/>
-    <site name="home" pos="0 0 0"/>
+    <site name="start_middle" pos="0 0 0"/>
+    <site name="start_kitchen" pos="3.04 0.5 0"/>
+    <site name="start_living" pos="-1.2 2.62 0" euler="0 0 90"/>
+    <site name="start_dojo" pos="-2.3 -1.85 0" euler="0 0 180"/>
+    <site name="start_platform" pos="2.0 -1.45 0" euler="0 0 -90"/>
 
-    <!-- AHEAD: the table, 50 x 80 cm, surface at z = 0.90, spanning x 1.75 to
-         2.25 and y -0.40 to 0.40. -->
-    <geom name="table" class="wood" size="0.25 0.40 0.02" pos="2.00 0 0.88"/>
-    <geom class="wood" size="0.02 0.02 0.43" pos="1.77 -0.38 0.43"/>
-    <geom class="wood" size="0.02 0.02 0.43" pos="1.77  0.38 0.43"/>
-    <geom class="wood" size="0.02 0.02 0.43" pos="2.23 -0.38 0.43"/>
-    <geom class="wood" size="0.02 0.02 0.43" pos="2.23  0.38 0.43"/>
+    <!-- The floor and the walls, 2.6 m high, with a skirting board. -->
+    <geom name="floor" type="plane" size="4 3.5 0.05" material="boards"/>
+    <geom name="wall_front" class="solid" size="1.3 3.5 0.05" pos="4 0 1.3" euler="0 -90 0"/>
+    <geom class="flat" mesh="flat_1_3x3_5" pos="4 0 1.3" euler="0 -90 0" material="wall"/>
+    <geom name="wall_back" class="solid" size="1.3 3.5 0.05" pos="-4 0 1.3" euler="0 90 0"/>
+    <geom class="flat" mesh="flat_1_3x3_5" pos="-4 0 1.3" euler="0 90 0" material="accent"/>
+    <geom name="wall_left" class="solid" size="4 1.3 0.05" pos="0 3.5 1.3" euler="90 0 0"/>
+    <geom class="flat" mesh="flat_4x1_3" pos="0 3.5 1.3" euler="90 0 0" material="wall"/>
+    <geom name="wall_right" class="solid" size="4 1.3 0.05" pos="0 -3.5 1.3" euler="-90 0 0"/>
+    <geom class="flat" mesh="flat_4x1_3" pos="0 -3.5 1.3" euler="-90 0 0" material="wall"/>
+    <geom class="flat" mesh="flat_0_05x3_5" pos="3.995 0 0.05" euler="0 -90 0" material="trim"/>
+    <geom class="flat" mesh="flat_0_05x3_5" pos="-3.995 0 0.05" euler="0 90 0" material="trim"/>
+    <geom class="flat" mesh="flat_4x0_05" pos="0 3.495 0.05" euler="90 0 0" material="trim"/>
+    <geom class="flat" mesh="flat_4x0_05" pos="0 -3.495 0.05" euler="-90 0 0" material="trim"/>
 
-    <!-- The target is paint on the table, 9 cm square. -->
-    <geom name="target_paint" class="paint" type="box" size="0.045 0.045 0.0005" pos="1.88 0.15 0.9005"
-          rgba="0.20 0.70 0.30 1"/>
-    <site name="target" pos="1.88 0.15 0.90"/>
+    <!-- The door, two windows and two pictures, flat on the walls. -->
+    <geom class="flat" mesh="flat_1_05x0_50" pos="3.994 -2.3 1.05" euler="0 -90 0" material="trim"/>
+    <geom class="flat" mesh="flat_1_00x0_44" pos="3.992 -2.3 1.00" euler="0 -90 0" material="door"/>
+    <geom class="flat" mesh="flat_0_02x0_05" pos="3.990 -1.98 1.00" euler="0 -90 0" material="steel"/>
+    <geom class="flat" mesh="flat_0_95x0_60" pos="1.5 3.494 1.55" euler="90 0 0" material="trim"/>
+    <geom class="flat" mesh="flat_0_42x0_53" pos="1.05 3.492 1.55" euler="90 0 0" material="glass"/>
+    <geom class="flat" mesh="flat_0_42x0_53" pos="1.95 3.492 1.55" euler="90 0 0" material="glass"/>
+    <geom class="flat" mesh="flat_0_45x0_75" pos="3.994 0.5 1.80" euler="0 -90 0" material="trim"/>
+    <geom class="flat" mesh="flat_0_40x0_33" pos="3.992 0.14 1.80" euler="0 -90 0" material="glass"/>
+    <geom class="flat" mesh="flat_0_40x0_33" pos="3.992 0.86 1.80" euler="0 -90 0" material="glass"/>
+    <geom class="flat" mesh="flat_0_32x0_42" pos="-3.994 1.7 1.65" euler="0 90 0" material="trim"/>
+    <geom class="flat" mesh="flat_0_28x0_38" pos="-3.992 1.7 1.65" euler="0 90 0" material="cushion"/>
+    <geom class="flat" mesh="flat_0_10x0_38" pos="-3.990 1.7 1.47" euler="0 90 0" material="fabric"/>
 
-    <!-- The bowl, fixed to the table: 16 cm across, with a 4 cm rim. -->
-    <body name="bowl" pos="2.08 0.26 0.90">
-      <geom type="cylinder" size="0.08 0.0025" pos="0 0 0.0025" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos=" 0.078  0      0.02" euler="0 0   0" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos=" 0.068  0.039  0.02" euler="0 0  30" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos=" 0.039  0.068  0.02" euler="0 0  60" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos=" 0      0.078  0.02" euler="0 0  90" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos="-0.039  0.068  0.02" euler="0 0 120" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos="-0.068  0.039  0.02" euler="0 0 150" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos="-0.078  0      0.02" euler="0 0 180" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos="-0.068 -0.039  0.02" euler="0 0 210" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos="-0.039 -0.068  0.02" euler="0 0 240" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos=" 0     -0.078  0.02" euler="0 0 270" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos=" 0.039 -0.068  0.02" euler="0 0 300" rgba="0.20 0.35 0.80 1"/>
-      <geom type="box" size="0.004 0.021 0.02" pos=" 0.068 -0.039  0.02" euler="0 0 330" rgba="0.20 0.35 0.80 1"/>
+    <!-- KITCHEN. In this frame the robot is at the origin, facing +x. The counter's
+         edge is 32 cm ahead of it. -->
+    <geom class="flat" mesh="flat_0_25x1_85" pos="3.996 0.75 1.05" euler="0 -90 0" material="tiles"/>
+    <frame pos="3.04 0.5 -0.06">
+      <!-- The top, with a hole for the sink. -->
+      <geom name="counter" class="top" size="0.32 1.12 0.02" pos="0.64 -0.48 0.84"/>
+      <geom class="top" size="0.32 0.55 0.02" pos="0.64 1.55 0.84"/>
+      <geom class="top" size="0.05 0.18 0.02" pos="0.37 0.82 0.84"/>
+      <geom class="top" size="0.09 0.18 0.02" pos="0.87 0.82 0.84"/>
+      <!-- The sink and its tap. -->
+      <geom type="box" size="0.18 0.18 0.005" pos="0.60 0.82 0.695" material="steel"/>
+      <geom type="box" size="0.004 0.18 0.065" pos="0.424 0.82 0.755" material="steel"/>
+      <geom type="box" size="0.004 0.18 0.065" pos="0.776 0.82 0.755" material="steel"/>
+      <geom type="box" size="0.18 0.004 0.065" pos="0.60 0.644 0.755" material="steel"/>
+      <geom type="box" size="0.18 0.004 0.065" pos="0.60 0.996 0.755" material="steel"/>
+      <geom type="capsule" fromto="0.86 0.82 0.86 0.86 0.82 1.10" size="0.012" material="steel"/>
+      <geom type="capsule" fromto="0.86 0.82 1.10 0.70 0.82 1.10" size="0.012" material="steel"/>
+      <geom type="capsule" fromto="0.70 0.82 1.10 0.70 0.82 1.06" size="0.012" material="steel"/>
+      <!-- The cabinets under it, set back for the feet. -->
+      <geom class="cabinet" size="0.26 0.58 0.36" pos="0.68 1.52 0.46"/>
+      <geom class="cabinet" size="0.26 0.36 0.29" pos="0.68 0.58 0.39"/>
+      <geom class="cabinet" size="0.26 0.57 0.36" pos="0.68 -0.35 0.46"/>
+      <geom class="cabinet" size="0.26 0.34 0.27" pos="0.68 -1.26 0.37"/>
+      <geom class="cabinet" size="0.26 0.02 0.10" pos="0.68 -1.58 0.72"/>
+      <geom class="cabinet" size="0.26 0.02 0.10" pos="0.68 -0.94 0.72"/>
+      <geom type="box" size="0.24 1.80 0.05" pos="0.72 0.25 0.05" material="black"/>
+      <geom class="look" size="0.004 0.09 0.006" pos="0.414 0.10 0.72" material="steel"/>
+      <geom class="look" size="0.004 0.09 0.006" pos="0.414 0.58 0.60" material="steel"/>
+      <geom class="look" size="0.004 0.09 0.006" pos="0.414 1.25 0.72" material="steel"/>
+      <geom class="look" size="0.004 0.09 0.006" pos="0.414 1.80 0.72" material="steel"/>
+      <geom class="look" size="0.001 0.002 0.36" pos="0.419 1.52 0.46" material="black"/>
+      <geom class="look" size="0.001 0.002 0.36" pos="0.419 -0.35 0.46" material="black"/>
+      <!-- The drawer, to the robot's right: it pulls out 25 cm. -->
+      <body name="drawer" pos="0.42 -1.26 0.73">
+        <joint name="drawer" type="slide" axis="-1 0 0" range="0 0.25" damping="8" frictionloss="1.5"/>
+        <geom class="cabinet" size="0.010 0.290 0.075" mass="0.8"/>
+        <geom class="oak" size="0.20 0.270 0.004" pos="0.21 0 -0.055" mass="0.5"/>
+        <geom class="oak" size="0.20 0.005 0.035" pos="0.21 -0.270 -0.020" mass="0.2"/>
+        <geom class="oak" size="0.20 0.005 0.035" pos="0.21 0.270 -0.020" mass="0.2"/>
+        <geom class="oak" size="0.005 0.270 0.035" pos="0.41 0 -0.020" mass="0.2"/>
+        <geom type="capsule" fromto="-0.045 -0.10 0.01 -0.045 0.10 0.01" size="0.007" mass="0.1" material="steel"/>
+        <geom type="capsule" fromto="-0.045 -0.10 0.01 0 -0.10 0.01" size="0.006" mass="0.02" material="steel"/>
+        <geom type="capsule" fromto="-0.045 0.10 0.01 0 0.10 0.01" size="0.006" mass="0.02" material="steel"/>
+      </body>
+      <!-- The hob. -->
+      <geom type="box" size="0.25 0.28 0.003" pos="0.61 -0.57 0.863" material="black"/>
+      <geom class="look" type="cylinder" size="0.085 0.0004" pos="0.50 -0.42 0.8664" material="grey"/>
+      <geom class="look" type="cylinder" size="0.085 0.0004" pos="0.60 -0.72 0.8664" material="grey"/>
+      <!-- The cupboard on the counter, its door hinged on the left. -->
+      <geom class="oak" size="0.14 0.17 0.008" pos="0.81 0.42 0.868"/>
+      <geom class="oak" size="0.14 0.17 0.008" pos="0.81 0.42 1.212"/>
+      <geom class="oak" size="0.14 0.008 0.17" pos="0.81 0.258 1.04"/>
+      <geom class="oak" size="0.14 0.008 0.17" pos="0.81 0.582 1.04"/>
+      <geom class="oak" size="0.008 0.17 0.17" pos="0.942 0.42 1.04"/>
+      <body name="cupboard_door" pos="0.658 0.59 1.04">
+        <joint name="cupboard_door" axis="0 0 1" range="-110 0" damping="0.08" frictionloss="0.05"/>
+        <geom class="cabinet" size="0.008 0.166 0.176" pos="0 -0.170 0" mass="0.8"/>
+        <geom type="capsule" fromto="-0.038 -0.305 -0.05 -0.038 -0.305 0.05" size="0.006" mass="0.05" material="steel"/>
+        <geom type="capsule" fromto="-0.038 -0.305 -0.05 0 -0.305 -0.05" size="0.005" mass="0.02" material="steel"/>
+        <geom type="capsule" fromto="-0.038 -0.305 0.05 0 -0.305 0.05" size="0.005" mass="0.02" material="steel"/>
+      </body>
+    </frame>
+    <site name="sink" pos="3.640 1.320 0.64"/>
+    <site name="hob" pos="3.500 0.100 0.806"/>
+    <site name="cupboard" pos="3.840 0.920 0.816"/>
+    <!-- The fridge, at the counter's end. -->
+    <geom name="fridge" type="box" size="0.32 0.34 0.92" pos="3.68 2.98 0.92" material="grey"/>
+    <geom class="look" size="0.001 0.34 0.004" pos="3.360 2.98 1.25" material="black"/>
+    <geom type="capsule" fromto="3.335 2.72 0.75 3.335 2.72 1.15" size="0.010" material="steel"/>
+    <geom type="capsule" fromto="3.335 2.72 1.35 3.335 2.72 1.60" size="0.010" material="steel"/>
+
+    <!-- What is on the counter, and one mug in the cupboard. -->
+    <body name="white_mug" pos="3.520 0.720 0.8005"><freejoint/>
+      <geom type="cylinder" size="0.036 0.004" pos="0 0 0.004" mass="0.10" material="white"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="0.0335 0.0000 0.05" euler="0 0 0" mass="0.015" material="white"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="0.0271 0.0197 0.05" euler="0 0 36" mass="0.015" material="white"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="0.0104 0.0319 0.05" euler="0 0 72" mass="0.015" material="white"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="-0.0104 0.0319 0.05" euler="0 0 108" mass="0.015" material="white"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="-0.0271 0.0197 0.05" euler="0 0 144" mass="0.015" material="white"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="-0.0335 0.0000 0.05" euler="0 0 180" mass="0.015" material="white"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="-0.0271 -0.0197 0.05" euler="0 0 216" mass="0.015" material="white"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="-0.0104 -0.0319 0.05" euler="0 0 252" mass="0.015" material="white"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="0.0104 -0.0319 0.05" euler="0 0 288" mass="0.015" material="white"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="0.0271 -0.0197 0.05" euler="0 0 324" mass="0.015" material="white"/>
+      <geom type="box" size="0.004 0.014 0.004" pos="0 -0.049 0.072" mass="0.01" material="white"/>
+      <geom type="box" size="0.004 0.014 0.004" pos="0 -0.049 0.030" mass="0.01" material="white"/>
+      <geom type="box" size="0.004 0.004 0.025" pos="0 -0.063 0.051" mass="0.01" material="white"/>
     </body>
-    <site name="bowl_centre" pos="2.08 0.26 0.905"/>
-
-    <!-- A 6 cm, 100 g red cube. -->
-    <body name="cube" pos="1.88 -0.05 0.93">
-      <freejoint/>
-      <geom type="box" size="0.03 0.03 0.03" mass="0.1" rgba="0.85 0.20 0.18 1"/>
+    <body name="red_mug" pos="3.840 0.920 0.8165"><freejoint/>
+      <geom type="cylinder" size="0.036 0.004" pos="0 0 0.004" mass="0.10" material="red"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="0.0335 0.0000 0.05" euler="0 0 0" mass="0.015" material="red"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="0.0271 0.0197 0.05" euler="0 0 36" mass="0.015" material="red"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="0.0104 0.0319 0.05" euler="0 0 72" mass="0.015" material="red"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="-0.0104 0.0319 0.05" euler="0 0 108" mass="0.015" material="red"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="-0.0271 0.0197 0.05" euler="0 0 144" mass="0.015" material="red"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="-0.0335 0.0000 0.05" euler="0 0 180" mass="0.015" material="red"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="-0.0271 -0.0197 0.05" euler="0 0 216" mass="0.015" material="red"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="-0.0104 -0.0319 0.05" euler="0 0 252" mass="0.015" material="red"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="0.0104 -0.0319 0.05" euler="0 0 288" mass="0.015" material="red"/>
+      <geom type="box" size="0.0025 0.0117 0.042" pos="0.0271 -0.0197 0.05" euler="0 0 324" mass="0.015" material="red"/>
+      <geom type="box" size="0.004 0.014 0.004" pos="0 -0.049 0.072" mass="0.01" material="red"/>
+      <geom type="box" size="0.004 0.014 0.004" pos="0 -0.049 0.030" mass="0.01" material="red"/>
+      <geom type="box" size="0.004 0.004 0.025" pos="0 -0.063 0.051" mass="0.01" material="red"/>
+    </body>
+    <body name="plate" pos="3.520 0.440 0.8005"><freejoint/>
+      <geom type="cylinder" size="0.055 0.004" pos="0 0 0.004" mass="0.15" material="white"/>
+      <geom type="cylinder" size="0.100 0.003" pos="0 0 0.011" mass="0.20" material="white"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="0.0940 0.0000 0.017" euler="0 0 0" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="0.0847 0.0408 0.017" euler="0 0 25.7143" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="0.0586 0.0735 0.017" euler="0 0 51.4286" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="0.0209 0.0916 0.017" euler="0 0 77.1429" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="-0.0209 0.0916 0.017" euler="0 0 102.857" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="-0.0586 0.0735 0.017" euler="0 0 128.571" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="-0.0847 0.0408 0.017" euler="0 0 154.286" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="-0.0940 0.0000 0.017" euler="0 0 180" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="-0.0847 -0.0408 0.017" euler="0 0 205.714" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="-0.0586 -0.0735 0.017" euler="0 0 231.429" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="-0.0209 -0.0916 0.017" euler="0 0 257.143" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="0.0209 -0.0916 0.017" euler="0 0 282.857" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="0.0586 -0.0735 0.017" euler="0 0 308.571" mass="0.003" material="blue"/>
+      <geom type="box" size="0.004 0.0224 0.003" pos="0.0847 -0.0408 0.017" euler="0 0 334.286" mass="0.003" material="blue"/>
+    </body>
+    <body name="apple" pos="3.500 0.290 0.837"><freejoint/>
+      <geom type="sphere" size="0.036" mass="0.15" condim="6" friction="0.8 0.005 0.002" material="red"/>
+      <geom class="look" type="capsule" fromto="0 0 0.034 0.004 0 0.048" size="0.002" material="timber"/>
+    </body>
+    <body name="orange" pos="3.660 0.260 0.839"><freejoint/>
+      <geom type="sphere" size="0.038" mass="0.16" condim="6" friction="0.8 0.005 0.002" material="orange"/>
+    </body>
+    <body name="milk" pos="3.740 0.600 0.8905"><freejoint/>
+      <geom type="box" size="0.035 0.035 0.090" mass="0.5" material="white"/>
+      <geom class="look" size="0.0355 0.0355 0.035" pos="0 0 -0.01" material="blue"/>
+    </body>
+    <body name="pan" pos="3.500 0.100 0.8065"><freejoint/>
+      <geom type="cylinder" size="0.095 0.003" pos="0 0 0.003" mass="0.5" material="black"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="0.0970 0.0000 0.022" euler="0 0 0" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="0.0896 0.0371 0.022" euler="0 0 22.5" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="0.0686 0.0686 0.022" euler="0 0 45" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="0.0371 0.0896 0.022" euler="0 0 67.5" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="0.0000 0.0970 0.022" euler="0 0 90" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="-0.0371 0.0896 0.022" euler="0 0 112.5" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="-0.0686 0.0686 0.022" euler="0 0 135" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="-0.0896 0.0371 0.022" euler="0 0 157.5" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="-0.0970 0.0000 0.022" euler="0 0 180" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="-0.0896 -0.0371 0.022" euler="0 0 202.5" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="-0.0686 -0.0686 0.022" euler="0 0 225" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="-0.0371 -0.0896 0.022" euler="0 0 247.5" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="-0.0000 -0.0970 0.022" euler="0 0 270" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="0.0371 -0.0896 0.022" euler="0 0 292.5" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="0.0686 -0.0686 0.022" euler="0 0 315" mass="0.01" material="steel"/>
+      <geom type="box" size="0.002 0.0197 0.018" pos="0.0896 -0.0371 0.022" euler="0 0 337.5" mass="0.01" material="steel"/>
+      <geom type="capsule" fromto="-0.105 0.02 0.034 -0.225 0.07 0.050" size="0.010" mass="0.15" material="black"/>
     </body>
 
-    <!-- A drink can: 6.6 cm across, 12 cm tall, 200 g. -->
-    <body name="can" pos="1.90 -0.25 0.96">
-      <freejoint/>
-      <geom type="cylinder" size="0.033 0.06" mass="0.2" rgba="0.95 0.80 0.15 1"/>
+    <!-- LIVING. In this frame the robot is at the origin, facing +x (the left wall). -->
+    <frame pos="-1.2 2.62 0" euler="0 0 90">
+      <!-- The bookshelf: boards at 10, 47, 85 and 121 cm, open in front and behind. -->
+      <geom class="oak" size="0.15 0.012 0.80" pos="0.73 0.50 0.80"/>
+      <geom class="oak" size="0.15 0.012 0.80" pos="0.73 -0.50 0.80"/>
+      <geom class="oak" size="0.15 0.50 0.010" pos="0.73 0 0.10"/>
+      <geom class="oak" size="0.15 0.50 0.010" pos="0.73 0 0.47"/>
+      <geom name="shelf" class="oak" size="0.15 0.50 0.010" pos="0.73 0 0.85"/>
+      <geom class="oak" size="0.15 0.50 0.010" pos="0.73 0 1.21"/>
+      <geom class="oak" size="0.15 0.50 0.010" pos="0.73 0 1.59"/>
+      <geom type="box" size="0.075 0.020 0.100" pos="0.72 -0.420 0.580" material="blue"/>
+      <geom type="box" size="0.075 0.024 0.124" pos="0.72 -0.364 0.604" material="red"/>
+      <geom type="box" size="0.075 0.028 0.116" pos="0.72 -0.308 0.596" material="paper"/>
+      <geom type="box" size="0.075 0.020 0.108" pos="0.72 -0.252 0.588" material="grey"/>
+      <geom type="box" size="0.075 0.024 0.100" pos="0.72 -0.196 0.580" material="green"/>
+      <geom type="box" size="0.075 0.028 0.124" pos="0.72 -0.140 0.604" material="yellow"/>
+      <geom type="box" size="0.075 0.020 0.116" pos="0.72 -0.084 0.596" material="red"/>
+      <geom type="box" size="0.075 0.024 0.108" pos="0.72 -0.028 0.588" material="blue"/>
+      <geom type="box" size="0.075 0.028 0.100" pos="0.72 0.028 0.580" material="green"/>
+      <geom type="box" size="0.075 0.020 0.124" pos="0.72 0.084 0.604" material="paper"/>
+      <geom type="box" size="0.075 0.020 0.100" pos="0.72 -0.420 0.210" material="grey"/>
+      <geom type="box" size="0.075 0.024 0.124" pos="0.72 -0.364 0.234" material="green"/>
+      <geom type="box" size="0.075 0.028 0.116" pos="0.72 -0.308 0.226" material="red"/>
+      <geom type="box" size="0.075 0.020 0.108" pos="0.72 -0.252 0.218" material="yellow"/>
+      <geom type="box" size="0.075 0.024 0.100" pos="0.72 -0.196 0.210" material="blue"/>
+      <geom type="box" size="0.075 0.028 0.124" pos="0.72 -0.140 0.234" material="paper"/>
+      <!-- The side table, 80 cm high, at its right. -->
+      <geom name="side_table" type="cylinder" size="0.20 0.012" pos="0.36 -0.47 0.788" material="oak"/>
+      <geom type="cylinder" size="0.018 0.38" pos="0.36 -0.47 0.39" material="black"/>
+      <geom type="cylinder" size="0.14 0.010" pos="0.36 -0.47 0.010" material="black"/>
+    </frame>
+    <site name="shelf_gap" pos="-1.100 3.300 0.86"/>
+    <body name="red_book" pos="-1.500 3.285 0.9705"><freejoint/>
+      <geom type="box" size="0.02 0.075 0.11" mass="0.35" material="red"/>
+      <geom class="look" size="0.0160 0.0005 0.1060" pos="0 0.0752 0" material="paper"/>
+      <geom class="look" size="0.0160 0.0005 0.008" pos="0 -0.0752 0.055" material="paper"/>
+    </body>
+    <body name="blue_book" pos="-1.440 3.285 0.9805"><freejoint/>
+      <geom type="box" size="0.0225 0.075 0.12" mass="0.35" material="blue"/>
+      <geom class="look" size="0.0185 0.0005 0.1160" pos="0 0.0752 0" material="paper"/>
+      <geom class="look" size="0.0185 0.0005 0.008" pos="0 -0.0752 0.06" material="paper"/>
+    </body>
+    <body name="green_book" pos="-1.380 3.285 0.9605"><freejoint/>
+      <geom type="box" size="0.0175 0.075 0.1" mass="0.35" material="green"/>
+      <geom class="look" size="0.0135 0.0005 0.0960" pos="0 0.0752 0" material="paper"/>
+      <geom class="look" size="0.0135 0.0005 0.008" pos="0 -0.0752 0.05" material="paper"/>
+    </body>
+    <body name="yellow_book" pos="-0.980 3.285 1.3255"><freejoint/>
+      <geom type="box" size="0.02 0.075 0.105" mass="0.35" material="yellow"/>
+      <geom class="look" size="0.0160 0.0005 0.1010" pos="0 0.0752 0" material="paper"/>
+      <geom class="look" size="0.0160 0.0005 0.008" pos="0 -0.0752 0.0525" material="paper"/>
+    </body>
+    <body name="grey_book" pos="-0.920 3.285 1.3405"><freejoint/>
+      <geom type="box" size="0.0225 0.075 0.12" mass="0.35" material="grey"/>
+      <geom class="look" size="0.0185 0.0005 0.1160" pos="0 0.0752 0" material="paper"/>
+      <geom class="look" size="0.0185 0.0005 0.008" pos="0 -0.0752 0.06" material="paper"/>
+    </body>
+    <body name="orange_book" pos="-0.840 3.000 0.8205"><freejoint/>
+      <geom type="box" size="0.075 0.105 0.020" mass="0.35" material="orange"/>
+      <geom class="look" size="0.071 0.1055 0.014" material="paper"/>
     </body>
 
-    <!-- A bin on the floor to the right of the table: 30 x 30 cm, 35 cm tall, open on top. -->
-    <body name="bin" pos="1.85 -0.80 0">
-      <geom type="box" size="0.15 0.15 0.005" pos="0 0 0.005" rgba="0.30 0.30 0.32 1"/>
-      <geom type="box" size="0.005 0.15 0.175" pos=" 0.145 0 0.175" rgba="0.30 0.30 0.32 1"/>
-      <geom type="box" size="0.005 0.15 0.175" pos="-0.145 0 0.175" rgba="0.30 0.30 0.32 1"/>
-      <geom type="box" size="0.14 0.005 0.175" pos="0  0.145 0.175" rgba="0.30 0.30 0.32 1"/>
-      <geom type="box" size="0.14 0.005 0.175" pos="0 -0.145 0.175" rgba="0.30 0.30 0.32 1"/>
-    </body>
-    <site name="bin_centre" pos="1.85 -0.80 0.01"/>
+    <geom class="look" type="cylinder" size="1.25 0.002" pos="-2.55 1.55 0.002" material="rug"/>
+    <!-- The sofa, its seat 42 cm high, against the back wall. -->
+    <geom name="sofa" type="box" size="0.42 0.95 0.15" pos="-3.55 1.55 0.21" material="fabric"/>
+    <geom type="box" size="0.34 0.36 0.03" pos="-3.45 1.93 0.39" material="cushion"/>
+    <geom type="box" size="0.34 0.36 0.03" pos="-3.45 1.17 0.39" material="cushion"/>
+    <geom type="box" size="0.10 0.95 0.24" pos="-3.87 1.55 0.60" material="fabric"/>
+    <geom type="box" size="0.42 0.10 0.13" pos="-3.55 2.40 0.49" material="fabric"/>
+    <geom type="box" size="0.42 0.10 0.13" pos="-3.55 0.70 0.49" material="fabric"/>
+    <site name="sofa_seat" pos="-3.45 1.55 0.42"/>
+    <!-- The coffee table, 42 cm high, and three blocks to stack. -->
+    <geom name="coffee_table" class="oak" size="0.28 0.45 0.015" pos="-2.40 1.55 0.405"/>
+    <geom type="cylinder" size="0.018 0.195" pos="-2.62 1.16 0.195" material="black"/>
+    <geom type="cylinder" size="0.018 0.195" pos="-2.62 1.94 0.195" material="black"/>
+    <geom type="cylinder" size="0.018 0.195" pos="-2.18 1.16 0.195" material="black"/>
+    <geom type="cylinder" size="0.018 0.195" pos="-2.18 1.94 0.195" material="black"/>
+    <body name="orange_block" pos="-2.35 1.38 0.45"><freejoint/><geom type="box" size="0.03 0.03 0.03" mass="0.1" material="orange"/></body>
+    <body name="blue_block" pos="-2.35 1.55 0.45"><freejoint/><geom type="box" size="0.03 0.03 0.03" mass="0.1" material="blue"/></body>
+    <body name="green_block" pos="-2.35 1.72 0.45"><freejoint/><geom type="box" size="0.03 0.03 0.03" mass="0.1" material="green"/></body>
+    <!-- A lamp in the corner and a plant by the window. -->
+    <geom type="cylinder" size="0.15 0.012" pos="-3.65 3.10 0.012" material="black"/>
+    <geom type="cylinder" size="0.012 0.75" pos="-3.65 3.10 0.76" material="black"/>
+    <geom type="cylinder" size="0.17 0.13" pos="-3.65 3.10 1.62" material="shade"/>
+    <geom type="cylinder" size="0.16 0.17" pos="0.30 3.15 0.17" material="fabric"/>
+    <geom class="look" type="capsule" fromto="0.30 3.15 0.34 0.30 3.15 0.70" size="0.015" material="timber"/>
+    <geom class="look" type="ellipsoid" size="0.20 0.20 0.26" pos="0.30 3.15 0.86" material="leaf"/>
+    <geom class="look" type="ellipsoid" size="0.15 0.13 0.18" pos="0.42 3.05 0.70" material="leaf"/>
+    <geom class="look" type="ellipsoid" size="0.14 0.14 0.18" pos="0.18 3.10 1.02" material="leaf"/>
 
-    <!-- RIGHT: a platform 1 m x 80 cm, 15 cm high, to step onto. -->
-    <geom name="platform" type="box" size="0.50 0.40 0.075" pos="0.30 -2.20 0.075" rgba="0.45 0.55 0.65 1"/>
-    <site name="platform_centre" pos="0.30 -2.20 0.15"/>
+    <!-- DOJO. In this frame the robot is at the origin, facing +x (the back wall):
+         the bag ahead, the dummy at its left, the speed ball at its right. -->
+    <frame pos="-2.3 -1.85 0" euler="0 0 180">
+      <geom class="look" size="1.15 1.30 0.002" pos="0.45 0.03 0.002" material="timber"/>
+      <geom name="mat" class="look" size="1.12 1.27 0.0025" pos="0.45 0.03 0.0025" material="tatami"/>
+      <!-- The bag hangs from an arm on the wall. -->
+      <geom class="timber" size="0.50 0.035 0.035" pos="1.20 0 2.18"/>
+      <geom class="timber" size="0.02 0.10 0.22" pos="1.68 0 2.12"/>
+      <body name="bag" pos="0.74 0 2.14">
+        <joint name="bag" type="ball" damping="0.6"/>
+        <geom class="look" type="capsule" fromto="0 0 0 0 0 -0.36" size="0.008" material="chain"/>
+        <geom class="look" type="capsule" fromto="0 0 -0.36 0.12 0 -0.52" size="0.005" material="chain"/>
+        <geom class="look" type="capsule" fromto="0 0 -0.36 -0.12 0 -0.52" size="0.005" material="chain"/>
+        <geom class="look" type="capsule" fromto="0 0 -0.36 0 0.12 -0.52" size="0.005" material="chain"/>
+        <geom class="look" type="capsule" fromto="0 0 -0.36 0 -0.12 -0.52" size="0.005" material="chain"/>
+        <geom name="bag" type="cylinder" size="0.15 0.45" pos="0 0 -0.97" mass="15" material="leather" solref="0.03 1" friction="0.8 0.005 0.0001"/>
+        <geom class="look" type="cylinder" size="0.1515 0.045" pos="0 0 -0.62" material="band"/>
+        <geom class="look" type="cylinder" size="0.1515 0.020" pos="0 0 -1.36" material="band"/>
+      </body>
+      <geom class="timber" type="cylinder" size="0.22 0.04" pos="0.5 0.64 0.04"/>
+      <body name="dummy" pos="0.5 0.64 0" euler="0 0 -128.0">
+        <joint name="dummy" axis="0 0 1" range="-20 20" stiffness="90" damping="2"/>
+        <geom name="dummy" type="cylinder" size="0.090 0.68" pos="0 0 0.78" mass="20" material="trunk"/>
+        <geom class="look" type="cylinder" size="0.092 0.012" pos="0 0 1.40" material="timber"/>
+        <geom class="look" type="cylinder" size="0.092 0.012" pos="0 0 0.60" material="timber"/>
+        <body name="dummy_upper_left" pos="0 0 1.26" euler="0 0 -18">
+          <joint name="dummy_upper_left_yaw" axis="0 0 1" range="-50 50" stiffness="7" damping="0.12" armature="0.002"/>
+          <joint name="dummy_upper_left_pitch" axis="0 1 0" range="-35 35" stiffness="7" damping="0.12" armature="0.002"/>
+          <geom type="capsule" fromto="0.10 0 0 0.32999999999999996 0 0" size="0.020" mass="0.5" material="pale"/>
+        </body>
+        <body name="dummy_upper_right" pos="0 0 1.2" euler="0 0 18">
+          <joint name="dummy_upper_right_yaw" axis="0 0 1" range="-50 50" stiffness="7" damping="0.12" armature="0.002"/>
+          <joint name="dummy_upper_right_pitch" axis="0 1 0" range="-35 35" stiffness="7" damping="0.12" armature="0.002"/>
+          <geom type="capsule" fromto="0.10 0 0 0.32999999999999996 0 0" size="0.020" mass="0.5" material="pale"/>
+        </body>
+        <body name="dummy_middle" pos="0 0 0.98" euler="0 0 0">
+          <joint name="dummy_middle_yaw" axis="0 0 1" range="-50 50" stiffness="7" damping="0.12" armature="0.002"/>
+          <joint name="dummy_middle_pitch" axis="0 1 0" range="-35 35" stiffness="7" damping="0.12" armature="0.002"/>
+          <geom type="capsule" fromto="0.10 0 0 0.32999999999999996 0 0" size="0.020" mass="0.5" material="pale"/>
+        </body>
+        <body name="dummy_leg" pos="0 0 0.55">
+          <joint name="dummy_leg" axis="0 0 1" range="-30 30" stiffness="25" damping="0.5" armature="0.005"/>
+          <geom type="capsule" fromto="0.10 0 0 0.24 0 -0.10" size="0.026" mass="0.6" material="pale"/>
+          <geom type="capsule" fromto="0.24 0 -0.10 0.24 0 -0.36" size="0.026" mass="0.8" material="pale"/>
+        </body>
+      </body>
+      <geom class="timber" size="0.035 0.035 0.79" pos="0.44 -1.02 0.79"/>
+      <geom class="timber" type="cylinder" size="0.20 0.02" pos="0.44 -1.02 0.02"/>
+      <geom class="timber" size="0.035 0.26 0.02" pos="0.44 -0.80 1.56"/>
+      <geom name="board" type="cylinder" size="0.19 0.015" pos="0.44 -0.56 1.525" material="pale"/>
+      <body name="speed_ball" pos="0.44 -0.56 1.505">
+        <joint name="speed_ball" type="ball" damping="0.004"/>
+        <geom class="look" type="capsule" fromto="0 0 0 0 0 -0.06" size="0.006" material="chain"/>
+        <geom name="speed_ball" type="ellipsoid" size="0.075 0.075 0.105" pos="0 0 -0.155" mass="0.35" material="leather" solref="0.01 0.5"/>
+        <geom class="look" type="cylinder" size="0.0755 0.008" pos="0 0 -0.150" material="band"/>
+      </body>
+    </frame>
+    <geom class="flat" mesh="flat_0_42x0_42" pos="-3.994 -2.75 1.55" euler="0 90 0" material="band"/>
+    <geom class="flat" mesh="sun" pos="-3.992 -2.75 1.55" euler="0 90 0" material="sun"/>
+    <site name="bag" pos="-3.040 -1.850 1.17"/>
+    <site name="dummy" pos="-2.800 -2.490 1.10"/>
+    <site name="speed_ball" pos="-2.740 -1.290 1.35"/>
 
-    <!-- A shelf, open toward the middle of the room: 80 cm wide, 30 cm deep,
-         1.4 m tall, with boards at 0.70 and 1.10 m and on top. -->
-    <body name="shelf" pos="1.60 -2.50 0">
-      <geom class="wood" size="0.02 0.15 0.70" pos="-0.40 0 0.70"/>
-      <geom class="wood" size="0.02 0.15 0.70" pos=" 0.40 0 0.70"/>
-      <geom class="wood" size="0.42 0.01 0.70" pos="0 -0.15 0.70"/>
-      <geom class="wood" size="0.38 0.15 0.01" pos="0 0 0.70"/>
-      <geom class="wood" size="0.38 0.15 0.01" pos="0 0 1.10"/>
-      <geom class="wood" size="0.42 0.15 0.01" pos="0 0 1.40"/>
-    </body>
-
-    <!-- On the middle board: a cereal-sized box, 20 x 7 x 28 cm, 300 g. -->
-    <body name="box" pos="1.45 -2.48 0.85">
-      <freejoint/>
-      <geom type="box" size="0.10 0.035 0.14" mass="0.3" rgba="0.90 0.45 0.15 1"/>
-    </body>
-
-    <!-- On the top board: a book lying flat, 15 x 22 x 3 cm, 400 g. -->
-    <body name="book" pos="1.75 -2.48 1.425">
-      <freejoint/>
-      <geom type="box" size="0.075 0.11 0.015" mass="0.4" rgba="0.55 0.15 0.35 1"/>
-    </body>
-
-    <!-- LEFT: a size-5 football, 22 cm across, 430 g, with a little rolling
-         friction so it slows down instead of rolling forever. -->
-    <body name="ball" pos="0.30 1.60 0.11">
-      <freejoint/>
-      <geom type="sphere" size="0.11" mass="0.43" condim="6" friction="0.8 0.005 0.002"
-            rgba="0.95 0.95 0.95 1"/>
-    </body>
-
-    <!-- The goal, 1.6 m beyond the ball: two 1 m posts 1.2 m apart and a
-         crossbar. Its line on the floor is paint. -->
-    <geom class="white" type="cylinder" size="0.04 0.50" pos="-0.30 3.20 0.50"/>
-    <geom class="white" type="cylinder" size="0.04 0.50" pos=" 0.90 3.20 0.50"/>
-    <geom class="white" type="box" size="0.64 0.04 0.04" pos="0.30 3.20 1.00"/>
-    <geom name="goal_line" class="paint" type="box" size="0.60 0.02 0.0005" pos="0.30 3.20 0.0005"
-          rgba="0.95 0.95 0.95 1"/>
-    <site name="goal_centre" pos="0.30 3.20 0"/>
-
-    <!-- BEHIND, RIGHT: a stool, 40 cm square, seat at 50 cm. -->
-    <body name="stool" pos="-1.80 -0.80 0">
-      <geom class="wood" size="0.20 0.20 0.02" pos="0 0 0.48"/>
-      <geom class="wood" size="0.02 0.02 0.23" pos=" 0.17  0.17 0.23"/>
-      <geom class="wood" size="0.02 0.02 0.23" pos=" 0.17 -0.17 0.23"/>
-      <geom class="wood" size="0.02 0.02 0.23" pos="-0.17  0.17 0.23"/>
-      <geom class="wood" size="0.02 0.02 0.23" pos="-0.17 -0.17 0.23"/>
-    </body>
-    <site name="stool_seat" pos="-1.80 -0.80 0.50"/>
-
-    <!-- BEHIND, LEFT: a coffee table, 60 x 40 cm, surface at 45 cm, with three
-         8 cm blocks (150 g each) side by side, to stack. -->
-    <body name="coffee_table" pos="-1.80 1.20 0">
-      <geom class="wood" size="0.30 0.20 0.02" pos="0 0 0.43"/>
-      <geom class="wood" size="0.02 0.02 0.205" pos=" 0.27  0.17 0.205"/>
-      <geom class="wood" size="0.02 0.02 0.205" pos=" 0.27 -0.17 0.205"/>
-      <geom class="wood" size="0.02 0.02 0.205" pos="-0.27  0.17 0.205"/>
-      <geom class="wood" size="0.02 0.02 0.205" pos="-0.27 -0.17 0.205"/>
-    </body>
-    <body name="orange_block" pos="-1.80 1.05 0.49">
-      <freejoint/>
-      <geom type="box" size="0.04 0.04 0.04" mass="0.15" rgba="0.95 0.55 0.10 1"/>
-    </body>
-    <body name="purple_block" pos="-1.80 1.20 0.49">
-      <freejoint/>
-      <geom type="box" size="0.04 0.04 0.04" mass="0.15" rgba="0.55 0.30 0.80 1"/>
-    </body>
-    <body name="cyan_block" pos="-1.80 1.35 0.49">
-      <freejoint/>
-      <geom type="box" size="0.04 0.04 0.04" mass="0.15" rgba="0.15 0.75 0.85 1"/>
-    </body>
+    <!-- PLATFORM: a step, then the platform against the right wall. -->
+    <geom name="step" type="box" size="0.80 0.15 0.075" pos="2.0 -2.15 0.075" material="pale"/>
+    <geom name="platform" type="box" size="0.80 0.60 0.15" pos="2.0 -2.90 0.15" material="oak"/>
+    <geom class="look" size="0.80 0.012 0.001" pos="2.0 -2.012 0.151" material="yellow"/>
+    <geom class="look" size="0.80 0.012 0.001" pos="2.0 -2.312 0.301" material="yellow"/>
+    <site name="platform_top" pos="2.0 -2.90 0.30"/>
   </worldbody>
 </mujoco>

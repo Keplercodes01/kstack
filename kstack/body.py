@@ -525,9 +525,11 @@ def load_body(
     full: bool = False,
     robot: str = DEFAULT_ROBOT,
     hands: str | None = None,
+    start: tuple[float, float, float] = (0.0, 0.0, 0.0),
 ) -> Body:
     """Load a robot from robots.py, its pinned upper half or free-standing whole.
-    `build_scene` may add objects around it."""
+    `build_scene` may add objects around it. `start` is where it stands: x, y and
+    heading in degrees."""
     robot, hand = pick(robot, hands)
     text, limits = _urdf_text(robot, hand)
     spec = mujoco.MjSpec.from_string(text)
@@ -538,7 +540,9 @@ def load_body(
 
     pelvis = spec.body(robot.pelvis)
     height = _standing_height(spec, [anatomy.parts[f"{side}_foot"] for side in SIDES])
-    pelvis.pos = [0, 0, height]
+    x, y, heading = start
+    pelvis.pos = [x, y, height]
+    pelvis.quat = [math.cos(math.radians(heading) / 2), 0, 0, math.sin(math.radians(heading) / 2)]
     if full:
         pelvis.add_freejoint(name=FREE_JOINT)
     else:
@@ -552,12 +556,13 @@ def load_body(
     _add_stage(spec)
     _add_head_camera(spec, robot)
     _add_outside_camera(spec, robot.pelvis, height)
+    motors = len(spec.actuators)  # the robot's; a scene may bring its own after them, like a turntable's
     if build_scene:
         build_scene(spec)
     model = spec.compile()
 
     joints = []
-    for actuator in range(model.nu):
+    for actuator in range(motors):
         joint_id = model.actuator_trnid[actuator, 0]
         name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, joint_id)
         slides = model.jnt_type[joint_id] == mujoco.mjtJoint.mjJNT_SLIDE

@@ -9,10 +9,12 @@ import unittest
 from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
 
+import numpy as np
 import tomllib
 from pathlib import Path
 
 from console.__main__ import MODELS, PAGE, Agent, AntigravityAgent, CodexAgent, Feed, from_our_page, handler, version
+from console.video import AZIMUTH, Video
 from console.agents import Antigravity, ClaudeCode, Codex, Report, agent_for
 from kstack.tools import Jpeg
 
@@ -123,7 +125,7 @@ class OtherWebsitesTest(unittest.TestCase):
             connection.request(method, path, headers=headers)
             return connection.getresponse().status
 
-        for path in ("/prompt", "/stop", "/zoom", "/voice", "/new", "/update", "/later"):
+        for path in ("/prompt", "/stop", "/zoom", "/view", "/voice", "/new", "/update", "/later"):
             self.assertEqual(ask("POST", path, Origin="https://evil.example"), 403)
             self.assertEqual(ask("POST", path, Host="evil.example"), 403)
         self.assertEqual(ask("GET", "/events", Host="evil.example"), 403)
@@ -131,6 +133,21 @@ class OtherWebsitesTest(unittest.TestCase):
         self.assertEqual(ask("POST", "/stop", Origin=f"http://{here}"), 202)
         self.assertEqual(console.commands.get_nowait(), ("stop",))
 
+
+    def test_the_camera_looks_from_any_of_eight_sides_and_turns_the_shorter_way(self):
+        video = Video()
+        video._renderer = SimpleNamespace(update_scene=lambda *_: None, render=lambda: np.zeros((2, 2, 3), np.uint8))
+        video._camera = SimpleNamespace(azimuth=AZIMUTH)
+        video.watch(1)
+        for view, end in ((1, -105), (7, -195), (0, -150)):
+            video.look_from(view)
+            passed = []
+            for _ in range(60):
+                video._next = 0.0
+                video.keep_up(SimpleNamespace(data=None))
+                passed.append(video._camera.azimuth)
+            self.assertAlmostEqual((passed[-1] - end + 180) % 360, 180, places=2)
+            self.assertLessEqual(max(passed) - min(passed), 90)
 
     def test_the_voice_is_one_on_this_computer_or_none(self):
         console = SimpleNamespace(commands=queue.Queue())

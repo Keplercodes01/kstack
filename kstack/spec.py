@@ -18,9 +18,9 @@ def _round(values, digits=4) -> list[float]:
     return [round(float(v), digits) + 0.0 for v in values]
 
 
-def _robot_joints(model: mujoco.MjModel) -> list[int]:
-    """The robot's own joints: the ones with a motor. Scene objects are left out."""
-    return [int(model.actuator_trnid[a, 0]) for a in range(model.nu)]
+def _robot_joints(body: Body) -> list[int]:
+    """The robot's own joints: the ones with a motor. Whatever a scene brings is left out."""
+    return [int(body.model.actuator_trnid[joint.actuator, 0]) for joint in body.joints]
 
 
 def _hand_extent(model: mujoco.MjModel, link: str) -> tuple[list[float], list[float]]:
@@ -49,7 +49,7 @@ def _sideless(link: str) -> str:
 def _parts(body: Body) -> str:
     """What the body is made of, with the number of joints in each part."""
     model, anatomy = body.model, body.anatomy
-    moving = {model.body(model.jnt_bodyid[joint]).name for joint in _robot_joints(model)}
+    moving = {model.body(model.jnt_bodyid[joint]).name for joint in _robot_joints(body)}
 
     def count(links) -> int:
         return sum(link in moving for link in links)
@@ -68,7 +68,7 @@ def _finger_patches(body: Body) -> list[str]:
 
 
 def _what_turns_the_head(body: Body) -> str:
-    links = {body.model.body(body.model.jnt_bodyid[joint]).name: body.model.joint(joint).name for joint in _robot_joints(body.model)}
+    links = {body.model.body(body.model.jnt_bodyid[joint]).name: body.model.joint(joint).name for joint in _robot_joints(body)}
     neck = [links[link].removesuffix("_joint") for link in body.anatomy.neck if link in links]
     return f"the neck ({', then '.join(neck)}) or the body" if neck else "the waist or the body (you have no neck)"
 
@@ -100,7 +100,7 @@ def body_spec(body: Body) -> str:
         "the link's origin. pos and quat (w x y z) place the link's frame in its parent's frame",
         "when the joint is at 0. axis and com (centre of mass) are in the link's own frame.",
     ]
-    for joint in _robot_joints(model):
+    for joint in _robot_joints(body):
         link = model.jnt_bodyid[joint]
         entry = {
             "link": model.body(link).name,

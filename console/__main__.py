@@ -1,6 +1,6 @@
 """The console: one world, one agent conversation, watched and prompted from a browser.
 
-    kstack [--scene plain|grab|steps|primary|<scene.xml>] [--model claude-opus-5-6] [--effort low]
+    kstack [--scene plain|primary|bridge|<scene.xml>] [--start <place>] [--model claude-opus-5-6] [--effort low]
 
 It starts the world and opens the page. The world runs from then on and never
 pauses. Each request on the page goes to the same agent conversation (Claude
@@ -63,7 +63,7 @@ from .agents import (
 )
 from .app import APP, make_app
 from .update import choose as choose_updates, install, newer, outcome, page_is_open
-from .video import Video
+from .video import VIEWS, Video
 
 PAGE = Path(__file__).with_name("page.html")
 PYPROJECT = Path(__file__).parent.parent / "pyproject.toml"
@@ -603,7 +603,8 @@ class Console:
         empty(self.folder)
         robot, hands, form = (self.choice[key] for key in ("robot", "hands", "body"))
         scene = load_scene(scene_file(self.choice["world"]))
-        body = load_body(scene.build, full=form == "full", robot=robot, hands=hands)
+        start = scene.start(self.choice["start"] or None)
+        body = load_body(scene.build, full=form == "full", robot=robot, hands=hands, start=start)
         if self.voice:
             self.voice.stop()  # the old world's words end with it
         self.world = world = World(body, self.folder / MOTION_FILE, scene.bodies, voice=self.voice)
@@ -656,6 +657,8 @@ class Console:
                 self.agent.interrupt()
             elif command == "zoom":
                 self.video.zoom(args[0])
+            elif command == "view":
+                self.video.look_from(args[0])
             elif command == "voice" and self.voice:
                 self.voice.name = args[0]
             elif command == "new":
@@ -693,8 +696,9 @@ class Console:
         self.session = self.talking = None
 
 
-def choose(now: dict[str, str], asked: dict, worlds: dict[str, str]) -> dict[str, str] | None:
-    """The next world, and the robot, hands and body in it: what was asked for, else as now.
+def choose(now: dict[str, str], asked: dict, worlds: dict[str, str], starts: dict[str, list[str]]) -> dict[str, str] | None:
+    """The next world, where in it the robot starts, and the robot, hands and body: what was asked
+    for, else as now. Another world begins at its own first start ("" if it names none).
     Another robot comes with its own first hands unless told otherwise. None if there is no such thing."""
     world = asked.get("world", now["world"])
     robot = asked.get("robot", now["robot"])
@@ -702,9 +706,11 @@ def choose(now: dict[str, str], asked: dict, worlds: dict[str, str]) -> dict[str
     form = asked.get("body", now["body"])
     if world not in list(worlds) or robot not in list(ROBOTS) or form not in list(FORMS):
         return None
+    places = starts[world] or [""]
+    start = asked.get("start", now["start"] if world == now["world"] else places[0]) or places[0]
     offered = list(ROBOTS[robot].hands)
     hands = offered[0] if hands is None else hands
-    return {"world": world, "robot": robot, "hands": hands, "body": form} if hands in offered else None
+    return {"world": world, "start": start, "robot": robot, "hands": hands, "body": form} if hands in offered and start in places else None
 
 
 def from_our_page(host: str, origin: str | None) -> bool:
@@ -761,6 +767,12 @@ def handler(console: Console, about: dict):
                 if by not in (1, -1):
                     return self._send(400, "text/plain", b"zoom by 1 or -1")
                 console.commands.put(("zoom", by))
+            elif path == "/view":
+                view = self._asked().get("view")
+                if type(view) is not int or not 0 <= view < VIEWS:
+                    return self._send(400, "text/plain", b"no such view")
+                about["view"] = view
+                console.commands.put(("view", view))
             elif path == "/voice":
                 name = self._asked().get("voice")
                 if name is not None and name not in about["voices"]:
@@ -768,9 +780,9 @@ def handler(console: Console, about: dict):
                 about["voice"] = name
                 console.commands.put(("voice", name))
             elif path == "/new":
-                choice = choose(about["choice"], self._asked(), about["worlds"])
+                choice = choose(about["choice"], self._asked(), about["worlds"], about["starts"])
                 if choice is None:
-                    return self._send(400, "text/plain", b"unknown world, robot, hands or body")
+                    return self._send(400, "text/plain", b"unknown world, start, robot, hands or body")
                 about["choice"] = choice  # what the page shows with the new world
                 about["updated"] = None  # said once, with the first world
                 console.commands.put(("new", choice))
@@ -892,7 +904,10 @@ def main() -> int:
     if not scene_file(args.scene).is_file():
         parser.error(f"no world called {args.scene}, and no such file")
     worlds = WORLDS if args.scene in WORLDS else WORLDS | {args.scene: Path(args.scene).stem}
-    choice = choose({"world": args.scene, "robot": args.robot, "hands": args.hands, "body": args.body}, {}, worlds)
+    starts = {world: list(load_scene(scene_file(world)).starts) for world in worlds}
+    choice = choose({"world": args.scene, "start": args.start, "robot": args.robot, "hands": args.hands, "body": args.body}, {}, worlds, starts)
+    if choice is None:
+        parser.error(f"no start called {args.start} in {args.scene}; it has {', '.join(starts[args.scene]) or 'none'}")
     # Ctrl-C quits, even when started from a shell that ignores it, and the agent's own
     # interrupt (on Stop or a switch) reaches it: a child inherits an ignored signal.
     signal.signal(signal.SIGINT, signal.default_int_handler)
@@ -907,10 +922,11 @@ def main() -> int:
 
     console = Console(choice, FOLDER)
     about = {
-        "choice": choice, "worlds": worlds, "model": args.model or next(iter(models)),
+        "choice": choice, "worlds": worlds, "starts": starts, "model": args.model or next(iter(models)),
         "effort": args.effort, "models": models, "efforts": EFFORTS, "robots": OFFERED, "bodies": FORMS,
         "updated": updated, "version": version(),
     }  # fmt: skip
+    about["view"] = 0  # the side the page's camera looks from
     about["voices"] = voices()  # the robot's, chosen on the page; None is silent
     about["voice"] = DEFAULT_VOICE if DEFAULT_VOICE in about["voices"] else next(iter(about["voices"]), None)
     if console.voice:
