@@ -445,7 +445,6 @@ function status(agent, queued) {
   $("agentHud").classList.toggle("on", working);
   $("box").classList.toggle("working", working);
   $("queued").textContent = queued ? `${queued} QUEUED` : "";
-  send.textContent = working ? "QUEUE ⏎" : "EXECUTE ⏎";
   if (working && !busy && turn) { busy = el("div", "busy", "└─ PROCESSING "); busy.append(el("span", "cursor")); turn.append(busy); }
   if (!working && busy) { busy.remove(); busy = null; }
 }

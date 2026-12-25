@@ -164,15 +164,16 @@ class Current:
 
 
 class Agent:
-    """Claude Code kept running, its requests sent on its input. Going on with another model
-    or effort means a new Agent resuming the same session. While it watches, each turn it ends
-    is answered with a glimpse of what has happened since."""
+    """Claude Code kept running, its requests sent on its input. A request reaches it at once:
+    it drops the thought or step it is in and takes it up. Going on with another model or effort
+    means a new Agent resuming the same session. While it watches, each turn it ends is answered
+    with a glimpse of what has happened since."""
 
     def __init__(self, kind: ClaudeCode, url: str, folder: Path, feed: Feed, tools: Tools, resume: str | None = None):
         self.kind, self.feed, self.tools = kind, feed, tools
         self.report = Report(session=resume)
         self.lock = threading.Lock()  # guards `unread`, `busy` and its input
-        self.unread = 0  # messages sent that it has not read yet; it reads them between its steps
+        self.unread = 0  # messages sent that it has not read yet
         self.busy = False  # in the middle of a turn
         self.muted = False  # once it is being ended, nothing more of it reaches the page
         self.errors: list[str] = []
@@ -198,7 +199,7 @@ class Agent:
 
     def ask(self, prompt: str) -> None:
         with self.lock:
-            self._tell(prompt)
+            self._tell(prompt, priority="now")  # without it, it is read only once the step it is in ends
         self._status()
 
     def interrupt(self) -> None:
@@ -219,10 +220,10 @@ class Agent:
     def session(self) -> str | None:
         return self.report.session
 
-    def _tell(self, content: str | list) -> None:
+    def _tell(self, content: str | list, **how) -> None:
         """Send a message (with the lock held)."""
         self.unread += 1
-        self._send({"type": "user", "message": {"role": "user", "content": content}})
+        self._send({"type": "user", "message": {"role": "user", "content": content}, **how})
 
     def _watch(self) -> None:
         """While the agent watches, wake it with a glimpse whenever its turn has ended. Never
@@ -274,6 +275,10 @@ class Agent:
             elif kind == "result":
                 with self.lock:
                     self.busy = False
+                    cut = self.unread and str(event.get("terminal_reason")).startswith("aborted")
+                if cut:  # by a new request, which it takes up next: neither done nor failed
+                    self._status()
+                    continue
                 if event.get("is_error"):
                     self.tools.watching = None  # or it would be woken into the same problem again and again
                 if event.get("is_error") and event.get("subtype") != "error_during_execution":
@@ -302,8 +307,9 @@ def _message(reply: Reply) -> list[dict]:
 
 class TurnAgent:
     """An agent that takes one message at a time and ends its turn: Codex or Antigravity.
-    Requests sent meanwhile wait. While it watches and none waits, the next message is a
-    glimpse. Going on with another model or effort means a new one resuming the same session."""
+    A request sent meanwhile ends that turn and is the next message. While it watches and
+    none waits, the next message is a glimpse. Going on with another model or effort means a
+    new one resuming the same session."""
 
     def __init__(self, kind, url: str, folder: Path, feed: Feed, tools: Tools, resume: str | None = None):
         self.kind, self.url, self.folder, self.feed, self.tools = kind, url, folder, feed, tools
@@ -311,6 +317,7 @@ class TurnAgent:
         self.waiting: list[str] = []
         self.running = False  # in the middle of a turn
         self.stopped = False  # the turn running now was stopped from the page
+        self.cut = False  # the turn running now was ended for a new request
         self.muted = False  # once it is being ended, nothing more of it reaches the page
         self.process: subprocess.Popen | None = None
         self.report = Report(session=resume)
@@ -326,6 +333,9 @@ class TurnAgent:
     def ask(self, prompt: str) -> None:
         with self.lock:
             self.waiting.append(prompt)
+            if self.running and self.session and not self.cut:  # with no session yet, the request before would be lost
+                self.cut = True
+                self._cancel()
         self._status()
 
     def interrupt(self) -> None:
@@ -356,8 +366,8 @@ class TurnAgent:
         """Give it its messages, one after the other, for as long as it lives."""
         while not self.muted:
             with self.lock:
-                message = [self.waiting.pop(0)] if self.waiting else None
-                self.running, self.stopped = bool(message), False
+                message, self.waiting = self.waiting or None, []
+                self.running, self.stopped, self.cut = bool(message), False, False
             if message is None and self.tools.watching is not None:
                 message = self.tools.glimpse()
                 if message is None and self.tools.watching is None:  # it saved the file and did not watch again
@@ -371,10 +381,12 @@ class TurnAgent:
             self._status()
             problem = self._turn(message)
             with self.lock:
-                self.running, stopped = False, self.stopped
+                self.running, stopped, cut = False, self.stopped, self.cut
             if stopped:
                 self.tools.watching = None  # it may have called watch() just before it stopped
                 self._show([{"type": "stopped"}])
+            elif cut:
+                pass  # the new request comes next
             elif problem:
                 self.tools.watching = None  # or it would be woken into the same problem again and again
                 self._show([{"type": "problem", "text": problem}, {"type": "done"}])
@@ -401,7 +413,7 @@ class TurnAgent:
         self.reader.start()
         with self.lock:
             self.process = process
-            if self.stopped:
+            if self.stopped or self.cut:
                 self._cancel()
         if self.muted:
             stop(process)

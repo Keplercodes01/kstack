@@ -282,6 +282,20 @@ class TurnAgentTest(unittest.TestCase):
             self.assertIsNone(self.tools.watching)
             self.assertIn("Go on.", self.ask(started, "Go on.")[0][1])  # and the next request is answered
 
+    def test_a_new_request_ends_the_turn_and_is_taken_up_at_once(self):
+        for agent, kind in ((CodexAgent, CodexStandIn("gpt-6.3-astra", "low")), (AntigravityAgent, AntigravityStandIn("gemini-4-hydrogen", "low"))):
+            started = self.start(agent, kind)
+            started.ask("wait")
+            self.until(lambda: started.session)
+            time.sleep(0.2)
+            asked = time.monotonic()
+            started.ask("Go on.")
+            self.until(lambda: any("Go on." in event.get("text", "") for event in self.feed.events))
+            self.assertLess(time.monotonic() - asked, 5)  # "wait" takes Codex 20 s
+            self.until(lambda: self.feed.status["agent"] == "idle")
+            kinds = [event["type"] for event in self.feed.events]
+            self.assertEqual((kinds.count("done"), kinds.count("stopped"), kinds.count("problem")), (1, 0, 0))
+
     def test_antigravity_may_use_the_robot_and_its_folder_only(self):
         agent = self.start(AntigravityAgent, AntigravityStandIn("gemini-4-hydrogen", "low"))
         shown = self.ask(agent, "tool")
@@ -297,7 +311,42 @@ class TurnAgentTest(unittest.TestCase):
             self.assertEqual(kind.allows({"name": name, "rawInput": {"Path": str(path)}}, "s1", here), allowed, path)
 
 
+# Stands in for Claude Code in a long thought, which only an urgent message ends.
+THINKER = """
+import json, sys
+def send(**event): print(json.dumps(event), flush=True)
+for line in sys.stdin:
+    message = json.loads(line)
+    if message["message"]["content"] == "think":
+        send(**message, isReplay=True)
+        message = json.loads(sys.stdin.readline())
+        assert message["priority"] == "now"
+        send(type="result", subtype="error_during_execution", is_error=True, terminal_reason="aborted_streaming")
+    send(**message, isReplay=True)
+    send(type="result", terminal_reason="completed")
+"""
+
+
 class WatchTest(unittest.TestCase):
+    def test_a_new_request_cuts_the_thought_and_is_no_failure(self):
+        class Kind(ClaudeCode):
+            def command(self, prompt, url, resume=None):
+                return [sys.executable, "-c", THINKER]
+
+        tools, feed = SimpleNamespace(watching=None, glimpse=lambda: None), Feed()
+        with tempfile.TemporaryDirectory() as folder:
+            agent = Agent(Kind("claude-opus-5-6"), "", Path(folder), feed, tools)
+            self.addCleanup(agent.close)
+            agent.ask("think")
+            deadline = time.monotonic() + 10
+            while not agent.busy and time.monotonic() < deadline:
+                time.sleep(0.01)
+            agent.ask("Wave.")
+            while feed.status["agent"] == "working" and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertEqual(feed.status, {"agent": "idle", "queued": 0})
+            self.assertEqual([event["type"] for event in feed.events], ["done"])  # once, for the request that was finished
+
     def test_a_turn_that_fails_ends_the_watch(self):
         class Kind(ClaudeCode):
             def command(self, prompt, url, resume=None):
