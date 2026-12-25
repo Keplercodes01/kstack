@@ -325,6 +325,7 @@ const el = (tag, cls, text) => {
   return e;
 };
 const stamp = (t) => (t == null ? "" : `${t.toFixed(1)} s`);
+const thousands = (n) => (n < 1000 ? `${n}` : `${(n / 1000).toFixed(1)}k`);
 const short = (path) => (path || "").split("/").pop();
 
 function markdown(text) {
@@ -448,14 +449,23 @@ function result(e) {
   $("seenWhen").textContent = when ? "T+ " + when.replace(/.*t=/, "") + " s" : "";
 }
 
-function status(agent, queued) {
+function status(agent, queued, doing, now) {
   working = agent === "working";
   $("agentHud").textContent = working ? "AGENT WORKING" : "AGENT IDLE";
   $("agentHud").classList.toggle("on", working);
   $("box").classList.toggle("working", working);
   $("queued").textContent = queued ? `${queued} QUEUED` : "";
-  send.textContent = working ? "QUEUE ⏎" : "EXECUTE ⏎";
-  if (working && !busy && turn) { busy = el("div", "busy", "└─ PROCESSING "); busy.append(el("span", "cursor")); turn.append(busy); }
+  if (working && !busy) {
+    const line = el("div", "busy");
+    line.append(el("span"), el("span", "cursor"));
+    busy = inTurn(line);
+  }
+  if (working) {  // what it is doing and for how long: a long thought shows nothing else until it ends
+    const parts = [(doing?.what ?? "processing").toUpperCase()];
+    if (doing?.since != null && now != null) parts.push(`${Math.max(0, now - doing.since).toFixed(0)} s`);
+    if (doing?.tokens) parts.push(`${thousands(doing.tokens)} tokens`);
+    busy.firstChild.textContent = `└─ ${parts.join(" · ")} `;
+  }
   if (!working && busy) { busy.remove(); busy = null; }
 }
 
@@ -472,7 +482,7 @@ function show(e) {
       break;
     case "clock":
       if (e.t != null) $("clock").textContent = "T+ " + stamp(e.t);
-      status(e.agent, e.queued);
+      status(e.agent, e.queued, e.doing, e.t);
       offer(e.update);
       break;
     case "prompt": {

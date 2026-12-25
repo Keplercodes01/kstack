@@ -40,6 +40,8 @@ ROBOT_TOOLS = ("instructions", "body", "watch", "clock")
 # session of its own. Only those saying where Claude Code keeps its login stay.
 KEEP_ENV = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
 
+WAITING = "waiting for the model"  # what an agent is doing once it has a message and nothing has come back
+
 
 @dataclass
 class Report:
@@ -88,7 +90,7 @@ class ClaudeCode:
         and says when it has read it, may get into watch mode, and keeps its session so it can
         go on as `resume` with another model or effort."""
         robot = {"mcpServers": {"robot": {"type": "http", "url": url}}}
-        start = ["claude", "-p", prompt] if prompt is not None else ["claude", "-p", "--input-format", "stream-json", "--replay-user-messages"]
+        start = ["claude", "-p", prompt] if prompt is not None else ["claude", "-p", "--input-format", "stream-json", "--replay-user-messages", "--include-partial-messages"]
         command = [
             *start,
             "--model", self.model,
@@ -162,6 +164,22 @@ class ClaudeCode:
             report.cost_usd = event.get("total_cost_usd")
             report.total = _tokens([event.get("usage") or {}])
         return out
+
+    def doing(self, event: dict) -> tuple[str, int] | None:
+        """What an event says it is busy with now, and the tokens thought so far; None if nothing new.
+        A thought's words come only once it is whole; until then its length is all there is to show."""
+        kind, subtype = event.get("type"), event.get("subtype")
+        if kind == "system" and subtype == "status" and event.get("status") == "requesting":
+            return WAITING, 0
+        if kind == "system" and subtype == "thinking_tokens":
+            return "thinking", event.get("estimated_tokens") or 0
+        started = event.get("event") if kind == "stream_event" else None
+        if started and started.get("type") == "content_block_start":
+            block = started.get("content_block") or {}
+            if block.get("type") == "tool_use":
+                return ("writing" if block.get("name") in ("Edit", "Write") else "using a tool"), 0
+            return {"thinking": "thinking", "text": "answering"}.get(block.get("type"), WAITING), 0
+        return None
 
     def forget(self, session: str | None, folder: Path) -> None:
         """Delete a conversation's transcript, which Claude Code keeps so it can resume."""
