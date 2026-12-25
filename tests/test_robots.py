@@ -153,24 +153,29 @@ class Picking(unittest.TestCase):
 
 
 class ConsoleChoice(unittest.TestCase):
-    now = {"world": "grab", "robot": "g1", "hands": "dex1", "body": "upper"}
+    starts = {"plain": [], "primary": ["middle", "kitchen"], "bridge": []}
+    now = {"world": "primary", "start": "kitchen", "robot": "g1", "hands": "dex1", "body": "upper"}
 
     def choose(self, asked: dict) -> dict | None:
-        return choose(self.now, asked, WORLDS)
+        return choose(self.now, asked, WORLDS, self.starts)
 
     def test_the_page_offers_every_robot_with_its_own_hands(self):
         self.assertEqual({name: list(robot["hands"]) for name, robot in OFFERED.items()}, {n: list(r.hands) for n, r in ROBOTS.items()})
 
     def test_new_world_keeps_the_choice_and_a_dropdown_changes_its_part(self):
         self.assertEqual(self.choose({}), self.now)
-        for part, value in (("world", "steps"), ("hands", "rigid"), ("body", "full")):
+        for part, value in (("start", "middle"), ("hands", "rigid"), ("body", "full")):
             self.assertEqual(self.choose({part: value}), {**self.now, part: value})
+
+    def test_another_world_begins_at_its_own_first_start(self):
+        self.assertEqual(self.choose({"world": "plain"}), {**self.now, "world": "plain", "start": ""})
+        self.assertEqual(choose({**self.now, "world": "plain", "start": ""}, {"world": "primary"}, WORLDS, self.starts)["start"], "middle")
 
     def test_another_robot_comes_with_its_own_hands(self):
         self.assertEqual(self.choose({"robot": "h2_plus"}), {**self.now, "robot": "h2_plus", "hands": "sharpa"})
 
     def test_nonsense_is_refused(self):
-        for asked in ({"world": "moon"}, {"world": "/etc/passwd"}, {"robot": "atlas"}, {"hands": "sharpa"}, {"body": "half"}, {"robot": ["g1"]}, {"hands": {}}):
+        for asked in ({"world": "moon"}, {"start": "moon"}, {"world": "plain", "start": "kitchen"}, {"world": "/etc/passwd"}, {"robot": "atlas"}, {"hands": "sharpa"}, {"body": "half"}, {"robot": ["g1"]}, {"hands": {}}):
             self.assertIsNone(self.choose(asked), asked)
 
 

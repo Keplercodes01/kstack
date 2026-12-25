@@ -5,6 +5,7 @@ The view is bare, as in kstack's viewer: no shadows, reflections, sky or haze.
 """
 
 import io
+import math
 import threading
 import time
 
@@ -33,6 +34,7 @@ class Video:
         self.frame: bytes | None = None
         self.watchers = 0
         self._azimuth = AZIMUTH  # where it is turning to; kept from world to world
+        self._heading = 0.0  # the way the robot faced at the start of this world
         self._zoom = 0  # steps closer than DISTANCE; kept from world to world
         self._renderer = None
         self._camera = None
@@ -50,7 +52,9 @@ class Video:
         camera = mujoco.MjvCamera()
         camera.type = mujoco.mjtCamera.mjCAMERA_TRACKING
         camera.trackbodyid = model.body(world.body.pelvis).id
-        camera.azimuth, camera.elevation = self._azimuth, ELEVATION
+        w, _, _, z = model.body_quat[camera.trackbodyid]
+        self._heading = math.degrees(2 * math.atan2(z, w))  # the views are named from how the robot starts
+        camera.azimuth, camera.elevation = self._azimuth + self._heading, ELEVATION
         self._camera = camera
         self.zoom(0)
         self._next = 0.0
@@ -76,7 +80,7 @@ class Video:
         if self._renderer is None or not self.watchers or time.perf_counter() < self._next:
             return
         self._next = time.perf_counter() + 1 / FPS
-        left = (self._azimuth - self._camera.azimuth + 180) % 360 - 180
+        left = (self._azimuth + self._heading - self._camera.azimuth + 180) % 360 - 180
         self._camera.azimuth += left * TURN if abs(left) > 0.1 else left
         self._renderer.update_scene(world.data, self._camera)
         buffer = io.BytesIO()

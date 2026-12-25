@@ -35,7 +35,7 @@ PLAY_SETTLE_SECONDS = 1.0  # keep running after the last row so the body settles
 
 def serve(
     workspace: Path, rollouts: Path | None, scene_file: Path | None, robot: str, hands: str | None, form: str,
-    port: int, headless: bool,
+    start: str | None, port: int, headless: bool,
 ) -> int:
     from .server import build_server, port_is_free, start_in_background
 
@@ -44,7 +44,7 @@ def serve(
         return 1
 
     scene = load_scene(scene_file)
-    body = load_body(scene.build, full=form == "full", robot=robot, hands=hands)
+    body = load_body(scene.build, full=form == "full", robot=robot, hands=hands, start=scene.start(start))
     workspace = workspace.resolve()
     fresh_workspace(workspace)
     rollout = Rollout(rollouts, scene, body) if rollouts else None
@@ -118,10 +118,10 @@ def _keep_it_light(viewer) -> None:
             viewer.user_scn.flags[flag] = False
 
 
-def play(motion_file: Path, scene_file: Path | None, robot: str, hands: str | None, form: str, headless: bool) -> int:
+def play(motion_file: Path, scene_file: Path | None, robot: str, hands: str | None, form: str, start: str | None, headless: bool) -> int:
     """Play a motion file from the start in real time, printing what the body did."""
     scene = load_scene(scene_file)
-    body = load_body(scene.build, full=form == "full", robot=robot, hands=hands)
+    body = load_body(scene.build, full=form == "full", robot=robot, hands=hands, start=scene.start(start))
     try:
         rows = motion.parse(motion_file.read_text(), [c.name for c in body.channels])
         motion.plan(rows, body.channels, 0.0, body.default_command(np.zeros(len(body.joints))))
@@ -140,7 +140,7 @@ def play(motion_file: Path, scene_file: Path | None, robot: str, hands: str | No
 
 
 def add_robot_arguments(parser: argparse.ArgumentParser) -> None:
-    """--robot, --hands and --body, the same everywhere."""
+    """--robot, --hands, --body and --start, the same everywhere."""
     offered = "; ".join(f"{name}: {', '.join(robot.hands)}" for name, robot in ROBOTS.items())
     parser.add_argument("--robot", choices=ROBOTS, default=DEFAULT_ROBOT, help=f"which robot (default: {DEFAULT_ROBOT})")
     parser.add_argument("--hands", help=f"its hands, the first by default. {offered}")
@@ -150,6 +150,7 @@ def add_robot_arguments(parser: argparse.ArgumentParser) -> None:
         default="upper",
         help="upper: pinned pelvis, waist, neck, arms and hands (default). full: the whole humanoid, free-standing",
     )
+    parser.add_argument("--start", help="where in the scene it starts, by name; the scene's first place by default")
 
 
 def main() -> int:
@@ -184,13 +185,14 @@ def main() -> int:
     args = parser.parse_args()
     try:
         pick(args.robot, args.hands)
+        load_scene(args.scene).start(args.start)
     except ValueError as error:
         parser.error(str(error))
     if args.command == "serve":
         return serve(
-            args.workspace, args.rollouts, args.scene, args.robot, args.hands, args.body, args.port, args.headless
+            args.workspace, args.rollouts, args.scene, args.robot, args.hands, args.body, args.start, args.port, args.headless
         )
-    return play(args.motion_file, args.scene, args.robot, args.hands, args.body, args.headless)
+    return play(args.motion_file, args.scene, args.robot, args.hands, args.body, args.start, args.headless)
 
 
 if __name__ == "__main__":

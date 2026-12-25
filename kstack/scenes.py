@@ -20,12 +20,16 @@ Everything is worked out from the file:
 - every body with a free joint is an object, and its true pose goes into the
   rollout's objects.log;
 - every site placed directly in the worldbody is a fixed reference point,
-  saved in the rollout's meta.json.
+  saved in the rollout's meta.json, except one called `start_<name>`: a place the
+  robot can start, facing the site's x axis. The first is where it starts unless
+  told otherwise; without any it starts at the origin;
+- a geom called `floor` replaces the endless one, and its light with it.
 
 The scene is chosen by whoever starts kstack, never by the agent. The
 agent is told nothing about it and finds out through its camera and touch.
 """
 
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -36,15 +40,12 @@ from . import DATA
 
 # The scenes in scenes/, by file name, and what the console calls them.
 WORLDS = {
-    "plain": "Plain",  # a flat floor with marks: standing, turning, walking
-    "grab": "Grab",  # objects on a table within reach: the hands, without a walk first
-    "steps": "Steps",  # a step, stairs and a ramp: balance and placing the feet
-    "primary": "Room",  # everything together
-    "machine": "Machine",  # a chain reaction to repair and set off: precise placing, cause and effect
-    "sushi": "Sushi",  # a counter that never stops turning: timing, a target that moves while the agent thinks
-    "dojo": "Dojo",  # a bag, a wooden dummy and a speed ball: speed, force, and things that hit back
+    "plain": "Plain",  # a flat floor with marks and nothing on it
+    "primary": "Room",  # a walled room: a kitchen, a living area, a dojo and a platform, each a place to start
     "bridge": "Bridge",  # hanging planks and a swinging weight: balance on ground that moves; needs the full body
 }
+START = "start_"  # a site called this and a name is a place the robot can start
+FLOOR = "floor"  # a scene with a geom of this name brings its own floor and light
 PREFIX = "scene/"  # scene names inside the model, so they never clash with the robot's
 
 
@@ -56,6 +57,16 @@ class Scene:
     objects: tuple[str, ...] = ()
     # Fixed reference points saved with each rollout: name -> world x, y, z.
     markers: dict[str, list[float]] = field(default_factory=dict)
+    # Where the robot can start: name -> x, y and heading in degrees. The first is the default.
+    starts: dict[str, tuple[float, float, float]] = field(default_factory=dict)
+
+    def start(self, name: str | None = None) -> tuple[float, float, float]:
+        """A starting place by name, or the scene's first; the origin if it names none."""
+        if name is None:
+            return next(iter(self.starts.values()), (0.0, 0.0, 0.0))
+        if name not in self.starts:
+            raise ValueError(f"no start called {name} in {self.name}; it has {', '.join(self.starts) or 'none'}")
+        return self.starts[name]
 
     @property
     def bodies(self) -> tuple[str, ...]:
@@ -86,10 +97,26 @@ def load_scene(path: Path | str | None) -> Scene:
         for site in scene.worldbody.sites
         if site.name
     }
+    starts = {
+        name.removeprefix(START): (*markers.pop(name)[:2], _heading(scene.site(name)))
+        for name in list(markers)
+        if name.startswith(START)
+    }
+    own_floor = any(geom.name == FLOOR for geom in scene.worldbody.geoms)
 
     def build(spec: mujoco.MjSpec) -> None:
         # A fresh copy each time the body is built: attaching uses up the spec.
+        if own_floor:
+            spec.delete(spec.geom(FLOOR))
+            for light in list(spec.lights):
+                spec.delete(light)
         frame = spec.worldbody.add_frame()
         spec.attach(mujoco.MjSpec.from_file(str(path)), frame=frame, prefix=PREFIX)
 
-    return Scene(name=scene.modelname or path.stem, build=build, objects=objects, markers=markers)
+    return Scene(name=scene.modelname or path.stem, build=build, objects=objects, markers=markers, starts=starts)
+
+
+def _heading(site: mujoco.MjsSite) -> float:
+    """Which way a site's x axis points, in degrees from the world's: its euler's z, or its quat's turn."""
+    w, _, _, z = site.quat
+    return round(math.degrees(2 * math.atan2(z, w)), 3) if site.alt.type == mujoco.mjtOrientation.mjORIENTATION_QUAT else round(float(site.alt.euler[2]), 3)

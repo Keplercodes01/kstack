@@ -525,9 +525,11 @@ def load_body(
     full: bool = False,
     robot: str = DEFAULT_ROBOT,
     hands: str | None = None,
+    start: tuple[float, float, float] = (0.0, 0.0, 0.0),
 ) -> Body:
     """Load a robot from robots.py, its pinned upper half or free-standing whole.
-    `build_scene` may add objects around it."""
+    `build_scene` may add objects around it. `start` is where it stands: x, y and
+    heading in degrees."""
     robot, hand = pick(robot, hands)
     text, limits = _urdf_text(robot, hand)
     spec = mujoco.MjSpec.from_string(text)
@@ -538,7 +540,9 @@ def load_body(
 
     pelvis = spec.body(robot.pelvis)
     height = _standing_height(spec, [anatomy.parts[f"{side}_foot"] for side in SIDES])
-    pelvis.pos = [0, 0, height]
+    x, y, heading = start
+    pelvis.pos = [x, y, height]
+    pelvis.quat = [math.cos(math.radians(heading) / 2), 0, 0, math.sin(math.radians(heading) / 2)]
     if full:
         pelvis.add_freejoint(name=FREE_JOINT)
     else:

@@ -17,7 +17,6 @@ from kstack.spec import body_spec
 from kstack.world import World
 
 STANDS_CLEAR = ("heel", "toe")
-NEVER_STILL = ("sushi",)  # its objects ride a turntable
 
 
 class Worlds(unittest.TestCase):
@@ -27,46 +26,139 @@ class Worlds(unittest.TestCase):
             self.assertEqual(load_scene(scene_file(name)).name, name)
         self.assertEqual(scene_file("my/own.xml"), Path("my/own.xml"))
 
-    def test_each_settles_and_every_robot_stands_in_it_untouched(self):
+    def test_a_start_is_found_by_name_and_the_first_is_the_default(self):
+        room, plain = load_scene(scene_file("primary")), load_scene(scene_file("plain"))
+        self.assertEqual(list(room.starts), ["middle", "kitchen", "living", "dojo", "platform"])
+        self.assertEqual(room.start(), (0.0, 0.0, 0.0))
+        self.assertEqual(room.start("living")[2], 90.0)
+        self.assertEqual(plain.start(), (0.0, 0.0, 0.0))
+        with self.assertRaisesRegex(ValueError, "it has middle, kitchen"):
+            room.start("moon")
+
+    def test_a_scene_may_have_a_motor_which_is_not_one_of_the_robots(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "fan.xml"
+            path.write_text('''<mujoco model="fan"><worldbody><body name="fan" pos="2 0 1"><joint name="fan" axis="0 0 1"/>
+                <geom type="box" size="0.2 0.02 0.01" mass="1"/></body></worldbody>
+                <actuator><general joint="fan" gaintype="fixed" gainprm="0" biastype="affine" biasprm="0.2 0 -0.1"/></actuator></mujoco>''')
+            body = load_body(load_scene(path).build)
+        self.assertEqual(body.names, load_body().names)
+        self.assertNotIn("fan", body_spec(body))
+        world = World(body, Path("/nonexistent/motion.traj"))
+        world.advance(3.0)
+        self.assertAlmostEqual(float(world.data.joint(PREFIX + "fan").qvel[0]), 2.0, delta=0.1)
+
+
+class Standing(unittest.TestCase):
+    def settles(self, robot: str) -> None:
         for name in WORLDS:
             scene = load_scene(scene_file(name))
-            for robot in ROBOTS:
-                with self.subTest(world=name, robot=robot):
-                    body = load_body(scene.build, full=True, robot=robot)
+            for start in scene.starts or [None]:
+                with self.subTest(world=name, start=start, robot=robot):
+                    body = load_body(scene.build, full=True, robot=robot, start=scene.start(start))
                     world = World(body, Path("/nonexistent/motion.traj"), scene.bodies)
-                    start = world.object_poses().reshape(-1, 7)[:, :3]
+                    before = world.object_poses().reshape(-1, 7)[:, :3]
                     world.advance(3.0)
-                    moved = np.linalg.norm(world.object_poses().reshape(-1, 7)[:, :3] - start, axis=1)
-                    if name not in NEVER_STILL:
-                        self.assertLess(max(moved, default=0.0), 0.005, "everything should rest where it was placed")
-                    self.assertGreater(body.base(world.data)[3], body.height - 0.03, "the robot should still be standing")
+                    moved = np.linalg.norm(world.object_poses().reshape(-1, 7)[:, :3] - before, axis=1)
+                    self.assertLess(max(moved, default=0.0), 0.005, "everything should rest where it was placed")
+                    base = body.base(world.data)
+                    self.assertGreater(base[3], body.height - 0.03, "the robot should still be standing")
+                    self.assertLess(abs((base[2] - scene.start(start)[2] + 180) % 360 - 180), 2, "facing the way it was put")
                     touched = {n for n, v in zip(body.touch_names, body.touch(world.data)) if v > 0}
                     self.assertEqual({n for n in touched if not n.endswith(STANDS_CLEAR)}, set())
 
+    def test_every_robot_is_listed(self):
+        self.assertEqual({name.removeprefix("test_settles_") for name in dir(self) if name.startswith("test_settles_")}, set(ROBOTS))
 
-class Grab(unittest.TestCase):
-    def test_every_hand_reaches_every_object_without_a_step(self):
-        scene = load_scene(scene_file("grab"))
+    def test_settles_h2_plus(self):
+        self.settles("h2_plus")
+
+    def test_settles_h2(self):
+        self.settles("h2")
+
+    def test_settles_g1(self):
+        self.settles("g1")
+
+
+class Reaching(unittest.TestCase):
+    """What stands in front of a start can be used without a step, with every hand."""
+
+    def reaches(self, place: str, names: tuple[str, ...], but: tuple[str, str] | None = None, **how) -> None:
+        scene = load_scene(scene_file("primary"))
         for robot, about in ROBOTS.items():
             for hands in about.hands:
-                body = load_body(scene.build, full=False, robot=robot, hands=hands)
-                for name in scene.objects:
+                if (robot, hands) == but:
+                    continue
+                body = load_body(scene.build, robot=robot, hands=hands, start=scene.start(place))
+                for name in names:
                     with self.subTest(robot=robot, hands=hands, object=name):
-                        self.assertTrue(touches(self, body, scene.bodies, PREFIX + name))
+                        self.assertTrue(touches(self, body, scene.bodies, PREFIX + name, scene.start(place), **how))
+
+    def test_on_the_counter(self):
+        self.reaches("kitchen", ("white_mug", "apple"))
+
+    def test_the_plate(self):
+        self.reaches("kitchen", ("plate",))
+
+    def test_the_pan(self):
+        self.reaches("kitchen", ("pan",), but=("h2", "rigid"))  # it cannot get down into the pan without bending its knees
+
+    def test_on_the_side_table(self):
+        self.reaches("living", ("orange_book",))
+
+    def test_in_the_dojo(self):
+        self.reaches("dojo", ("speed_ball", "bag"), first=(-0.25, 0.0, 0.0))  # from the front: a board is over the ball
 
 
-def touches(test: unittest.TestCase, body: Body, objects: tuple[str, ...], name: str) -> bool:
-    """Reach over the object, then down onto it, with the hand on its side."""
+class Room(unittest.TestCase):
+    def setUp(self):
+        self.scene = load_scene(scene_file("primary"))
+        self.body = load_body(self.scene.build)
+        self.model, self.data = self.body.model, mujoco.MjData(self.body.model)
+        self.body.command(self.data, self.body.default_command(self.body.measured(self.data)))
+
+    def run_for(self, seconds: float) -> None:
+        end = self.data.time + seconds
+        while self.data.time < end:
+            mujoco.mj_step(self.model, self.data)
+
+    def test_the_drawer_and_the_cupboard_open_with_a_light_pull_and_stay(self):
+        drawer, door = (self.data.joint(PREFIX + name) for name in ("drawer", "cupboard_door"))
+        self.run_for(1.0)
+        self.assertLess(abs(drawer.qpos[0]), 0.002)
+        self.assertLess(abs(door.qpos[0]), 0.02)
+        drawer.qfrc_applied[0], door.qfrc_applied[0] = 6.0, -0.4  # 6 N, and a little over 1 N at the handle
+        self.run_for(2.0)
+        drawer.qfrc_applied[0] = door.qfrc_applied[0] = 0.0
+        self.run_for(1.0)
+        self.assertGreater(drawer.qpos[0], 0.20)
+        self.assertLess(np.degrees(door.qpos[0]), -80)
+
+    def test_nothing_gets_out_through_a_wall(self):
+        at = self.model.jnt_qposadr[self.model.body(PREFIX + "orange").jntadr[0]]
+        speed = self.model.body(PREFIX + "orange").dofadr[0]
+        for x, y in ((8, 0.1), (-8, 0.1), (0.1, 8), (0.1, -8)):
+            self.data.qpos[at : at + 3] = [1.0, 0.8, 1.3]
+            self.data.qvel[speed : speed + 6] = [x, y, 2, 0, 0, 0]
+            self.run_for(1.5)
+            x, y, z = self.data.qpos[at : at + 3]
+            self.assertTrue(abs(x) < 4 and abs(y) < 3.5 and z > 0, (x, y, z))
+
+
+def touches(test: unittest.TestCase, body: Body, objects: tuple[str, ...], name: str, start: tuple[float, float, float], first=(0.0, 0.0, 0.16)) -> bool:
+    """Reach to `first` from the object, over it unless told otherwise, then onto it, with the hand on its side."""
     with tempfile.TemporaryDirectory() as folder:
         world = World(body, Path(folder) / "motion.traj", objects)
         model, data = world.model, world.data
         thing = model.body(name).id
-        at = data.xpos[thing].copy()
-        side = "left" if at[1] > 0 else "right"
+        at = data.xipos[thing].copy()
+        turn = np.radians(start[2])
+        facing = np.array([[np.cos(turn), -np.sin(turn), 0], [np.sin(turn), np.cos(turn), 0], [0, 0, 1]])
+        side = "left" if (facing.T @ (at - [*start[:2], 0]))[1] > 0 else "right"
         skin = {i for patch in body.touch_patches if patch.name.startswith(f"touch_{side}") for i in patch.bodies}
-        over = reach(body, side, at + [0, 0, 0.16])
-        down = reach(body, side, at, over)
-        out = reach(body, side, np.array([0.30, np.sign(at[1]) * 0.30, 1.05]))
+        over = reach(body, side, at + facing @ first, facing)
+        down = reach(body, side, at, facing, over)
+        out = reach(body, side, facing @ [0.30, 0.30 if side == "left" else -0.30, 1.05] + [*start[:2], 0], facing)
         rows = [(2.0, out), (4.0, over), (6.0, down)]
         world.motion_file.write_text(
             "".join(f"@ {t} " + " ".join(f"{n} {v:.2f}" for n, v in pose.items()) + "\n" for t, pose in rows)
@@ -81,7 +173,7 @@ def touches(test: unittest.TestCase, body: Body, objects: tuple[str, ...], name:
     return False
 
 
-def reach(body: Body, side: str, goal: np.ndarray, start: dict[str, float] | None = None) -> dict[str, float]:
+def reach(body: Body, side: str, goal: np.ndarray, facing: np.ndarray, start: dict[str, float] | None = None) -> dict[str, float]:
     """Joint angles that bring the end of a hand near `goal`, by damped least squares."""
     model, data = body.model, mujoco.MjData(body.model)
     names = ("waist_yaw", "waist_pitch", f"{side}_shoulder", f"{side}_elbow", f"{side}_wrist")
@@ -91,7 +183,7 @@ def reach(body: Body, side: str, goal: np.ndarray, start: dict[str, float] | Non
     low, high = (np.radians([getattr(j, end) for j in joints]) * 0.97 for end in ("lower", "upper"))
     palm = model.body(body.anatomy.parts[f"{side}_palm"]).id
     mujoco.mj_kinematics(model, data)
-    ahead = data.xpos[palm] + [0.12, 0.0, 0.0]  # at the start every hand points forward
+    ahead = data.xpos[palm] + facing @ [0.12, 0.0, 0.0]  # at the start every hand points forward
     end = data.xmat[palm].reshape(3, 3).T @ (ahead - data.xpos[palm])
     data.qpos[adr] = np.radians([(start or {}).get(j.name, 0.0) for j in joints])
     turn = np.zeros((3, model.nv))
@@ -106,71 +198,12 @@ def reach(body: Body, side: str, goal: np.ndarray, start: dict[str, float] | Non
     return {j.name: float(np.degrees(data.qpos[j.qpos_adr])) for j in joints}
 
 
-class Machine(unittest.TestCase):
-    """It rings the bell once both faults are repaired, and not before."""
-
-    def rings(self, ramp: bool, domino: bool, push: bool = True) -> bool:
-        scene = load_scene(scene_file("machine"))
-        body = load_body(scene.build)
-        model, data = body.model, mujoco.MjData(body.model)
-        if ramp:
-            data.joint(PREFIX + "lower_ramp").qpos[0] = np.radians(-18)
-        if domino:
-            at = model.jnt_qposadr[model.body(PREFIX + "domino_4").jntadr[0]]
-            data.qpos[at : at + 2] = model.site(PREFIX + "domino_mark").pos[:2]
-        body.command(data, body.default_command(body.measured(data)))
-        if push:
-            data.qvel[model.body(PREFIX + "ball").dofadr[0] + 1] = -0.35
-        swing = 0.0
-        while data.time < 5.0:
-            mujoco.mj_step(model, data)
-            swing = max(swing, abs(float(data.joint(PREFIX + "bell").qpos[0])))
-        return swing > np.radians(8)
-
-    def test_it_runs_only_when_repaired_and_set_off(self):
-        self.assertTrue(self.rings(ramp=True, domino=True))
-        self.assertFalse(self.rings(ramp=False, domino=True))
-        self.assertFalse(self.rings(ramp=True, domino=False))
-        self.assertFalse(self.rings(ramp=True, domino=True, push=False))
-
-    def test_every_hand_reaches_what_needs_repairing_and_the_ball(self):
-        scene = load_scene(scene_file("machine"))
-        for robot, about in ROBOTS.items():
-            for hands in about.hands:
-                body = load_body(scene.build, robot=robot, hands=hands)
-                for name in ("domino_4", "ball"):
-                    with self.subTest(robot=robot, hands=hands, object=name):
-                        self.assertTrue(touches(self, body, scene.bodies, PREFIX + name))
-
-
-class Sushi(unittest.TestCase):
-    def test_the_turntable_turns_by_itself_and_carries_everything_along(self):
-        scene = load_scene(scene_file("sushi"))
-        body = load_body(scene.build)
-        self.assertEqual(len(body.joints), len(load_body().joints), "its motor is not one of the robot's")
-        self.assertNotIn("turntable", body_spec(body))
-        world = World(body, Path("/nonexistent/motion.traj"), scene.bodies)
-        centre = body.model.site(PREFIX + "turntable").pos[:2]
-        riders = [i for i, name in enumerate(scene.objects) if name != "own_plate"]
-
-        def polar():
-            x, y = (world.object_poses().reshape(-1, 7)[riders, :2] - centre).T
-            return np.hypot(x, y), np.arctan2(y, x)
-
-        world.advance(1.0)
-        radius, angle = polar()
-        world.advance(10.0)
-        later, turned = polar()
-        self.assertLess(np.abs(later - radius).max(), 0.004)
-        np.testing.assert_allclose((turned - angle) % (2 * np.pi), 2.0, atol=0.03)
-
-
 class Dojo(unittest.TestCase):
     def test_what_is_hit_comes_back_to_rest_and_the_robot_is_left_standing(self):
-        scene = load_scene(scene_file("dojo"))
+        scene = load_scene(scene_file("primary"))
         for robot in ROBOTS:
-            with self.subTest(robot=robot):
-                body = load_body(scene.build, full=True, robot=robot)
+            with self.subTest(robot=robot, start=scene.start("dojo")):
+                body = load_body(scene.build, full=True, robot=robot, start=scene.start("dojo"))
                 world = World(body, Path("/nonexistent/motion.traj"), scene.bodies)
                 data = world.data
                 data.joint(PREFIX + "bag").qvel[1] = -1.0

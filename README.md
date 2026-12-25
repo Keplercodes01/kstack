@@ -98,14 +98,14 @@ The past is not kept for the agent, in a file or a tool: the motion file says wh
 The easiest way to drive the robot (see [Install](#install)). `kstack`, or the kstack app on a Mac, starts the world and opens a page in your browser, where you prompt the agent and watch it work:
 
 ```
-kstack [--scene plain|grab|steps|primary|machine|sushi|dojo|bridge|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body upper|full] [--host 0.0.0.0]
+kstack [--scene plain|primary|bridge|<scene.xml>] [--start <place>] [--robot h2_plus|h2|g1] [--hands <name>] [--body upper|full] [--host 0.0.0.0]
 ```
 
 In a clone, `.venv/bin/python -m console` does the same, without making the app.
 
 The world starts at once and never pauses. Each request goes to the same agent conversation, so the robot and the agent both remember what came before. The agent runs in `~/dev/kstack-agents/console/`, outside this repository, with the robot's tools plus reading and editing files in that folder and no shell.
 
-- Pick the world, the robot, its body and its hands at the top of the page. Each change starts a new world, and the suggested requests fit the world you picked.
+- Pick the world, where in it the robot starts, the robot, its body and its hands at the top of the page. Each change starts a new world, and the suggested requests fit the world you picked.
 - Pick the model and effort for each request. Switching keeps the conversation, unless the new model runs in another CLI: then a new conversation starts, in the same world.
 - The page shows a camera that follows the robot, next to what the agent says, thinks and does: what it watched, with the pictures it saw, and its edits to the motion file. The − and + buttons on the picture zoom that camera, and the arrows at its sides turn it round the robot, 45° at a time; they change nothing the agent sees.
 - Stop interrupts the agent; the world runs on. New world is the only reset. Ctrl-C in the terminal quits.
@@ -118,7 +118,7 @@ Requires Python 3.11+. On macOS the viewer needs `mjpython`, which comes with Mu
 ```
 python3 -m venv .venv && .venv/bin/pip install "mujoco>=4.0" "mcp>=2.0" pillow
 .venv/bin/mjpython -m kstack serve --workspace ~/dev/kstack-agents/claude-code \
-    [--scene plain|grab|steps|primary|machine|sushi|dojo|bridge|<scene.xml>] [--robot h2_plus|h2|g1] [--hands <name>] [--body upper|full] \
+    [--scene plain|primary|bridge|<scene.xml>] [--start <place>] [--robot h2_plus|h2|g1] [--hands <name>] [--body upper|full] \
     [--rollouts DIR] [--headless]
 ```
 
@@ -145,18 +145,15 @@ Other commands:
 
 In the viewer, double-click an object to select it, then hold Ctrl and drag with the right mouse button to pull it.
 
-**Worlds.** Eight come with kstack, each for testing something the others don't. Pick one with `--scene <name>` or from the console's WORLD dropdown:
+**Worlds.** Three come with kstack. Pick one with `--scene <name>` or from the console's WORLD dropdown:
 
 | `--scene` | What's in it | What it tests |
 |---|---|---|
 | `plain` | A flat floor with lines at 1, 2 and 3 m and three coloured circles | Standing, squatting, turning, walking |
-| `grab` | A table within reach: a can, two cubes, a ball and a bowl | The hands, without a walk first; works with the upper body |
-| `steps` | A 10 cm step, a staircase and a 10° ramp | Balance and placing the feet |
-| `primary` (the Room; the console's default) | A table, a shelf, a platform, a football and a goal, a stool, and blocks to stack, a short walk away in each direction | Everything together |
-| `machine` | A table-top chain reaction: a ball, two ramps, a seesaw, eight dominoes, a hammer and a bell. One ramp is out of line and one domino is missing | Precise placing, cause and effect; works with the upper body |
-| `sushi` | A counter with a turntable that never stops, carrying plates of food and cups past the robot | Timing: the target moves while the agent thinks; works with the upper body |
-| `dojo` | A heavy bag, a wooden dummy with sprung arms and a speed ball | Speed, force, and things that hit back; works with the upper body |
+| `primary` (the Room; the console's default) | A walled room, 8 × 7 m: a kitchen with a sink, a drawer and a cupboard that open; a living area with a bookshelf, a sofa and blocks to stack; a dojo with a heavy bag, a wooden dummy and a speed ball; a step and a platform | Everything a room asks for: hands, force, walking, climbing |
 | `bridge` | Two platforms joined by loose planks hung on ropes, with a weight swinging across halfway | Balance on ground that moves, and when to go; needs `--body full` |
+
+`--start <place>`, or the START dropdown, puts the robot in front of one part of the Room: `middle` (the default), `kitchen`, `living`, `dojo` or `platform`. The pinned upper body can use what is in front of it; the full body can also walk there.
 
 `--scene` also takes any plain MuJoCo XML file in world coordinates. Every free body in it becomes a tracked object, never shown to the agent. Without a scene, `serve` and `play` give an empty floor.
 
