@@ -127,12 +127,12 @@ class Room(unittest.TestCase):
         self.run_for(1.0)
         self.assertLess(abs(drawer.qpos[0]), 0.002)
         self.assertLess(abs(door.qpos[0]), 0.02)
-        drawer.qfrc_applied[0], door.qfrc_applied[0] = 6.0, -0.4  # 6 N, and a little over 1 N at the handle
+        drawer.qfrc_applied[0], door.qfrc_applied[0] = 6.0, 0.4  # 6 N, and a little over 1 N at the handle
         self.run_for(2.0)
         drawer.qfrc_applied[0] = door.qfrc_applied[0] = 0.0
         self.run_for(1.0)
         self.assertGreater(drawer.qpos[0], 0.20)
-        self.assertLess(np.degrees(door.qpos[0]), -80)
+        self.assertGreater(np.degrees(door.qpos[0]), 80)
 
 
 def touches(test: unittest.TestCase, body: Body, objects: tuple[str, ...], name: str, start: tuple[float, float, float], first=(0.0, 0.0, 0.16)) -> bool:
