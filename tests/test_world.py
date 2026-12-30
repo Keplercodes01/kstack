@@ -1,8 +1,10 @@
 """Run with: .venv/bin/python -m unittest discover tests"""
 
+import gzip
 import json
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import numpy as np
@@ -217,6 +219,29 @@ class Rollouts(WorldTest):
         self.assertIn("### 1.7 s: motion file refused", log)
         meta = json.loads((folder / "meta.json").read_text())
         self.assertEqual((meta["scene"], meta["body"], meta["joints"]), ("empty", "upper", 63))
+
+    def test_a_light_one_can_start_late_and_has_no_pictures(self):
+        self.save("@ 3.0 right_elbow 30\n")
+        self.world.advance(1.0)
+        light = Rollout(self.rollout.dir.parent, self.scene, self.body, light=True)
+        self.world.record(light)
+        self.world.advance(1.0)
+        light.chat([{"type": "prompt", "t": 0.5, "text": "hi", "model": "Opus", "effort": "low"}, {"type": "result", "t": 1.0, "images": ["abc"]}])
+        light.close()
+        self.assertFalse((light.dir / "frames").exists())
+        state = gzip.open(light.dir / "state.log.gz", "rt").read()
+        self.assertTrue(state.startswith("@ 1.1 plan waist_yaw "), state[:40])
+        self.assertIn("right_index_PIP", state.splitlines()[0])  # every joint, though it starts late
+        self.assertIn("### 0.2 s: motion file in effect, rows up to 3 s\n@ 3.0 right_elbow 30\n", gzip.open(light.dir / "motion.log.gz", "rt").read())
+        self.assertNotIn("abc", (light.dir / "chat.jsonl").read_text())
+        asked = json.loads((light.dir / "meta.json").read_text())["commands"]
+        self.assertEqual(asked, [{"sim_time": 0.5, "command": "hi", "model": "Opus", "effort": "low"}])
+
+    def test_the_world_goes_on_when_it_cannot_be_written(self):
+        with mock.patch.object(self.rollout, "moment", side_effect=OSError("disk full")), mock.patch("builtins.print"):
+            self.world.advance(1.0)
+        self.assertAlmostEqual(self.world.time, 1.0)
+        self.assertEqual((self.world.rollout, self.world.rollout_error), (None, "disk full"))
 
 
 class Speech(WorldTest):

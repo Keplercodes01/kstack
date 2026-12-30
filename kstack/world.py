@@ -94,6 +94,7 @@ class World:
         self.objects = objects  # free scene bodies whose true pose goes to the rollout only
         self._object_ids = [self.model.body(name).id for name in objects]
         self.rollout = rollout
+        self.rollout_error: str | None = None  # why the rollout ended by itself, if it did
         self.voice = voice  # says the file's words aloud; without one they are only noted
         self.viewer = None  # set to a passive viewer to watch and pull objects
         self.lock = threading.Lock()  # guards what `view` reads
@@ -251,8 +252,24 @@ class World:
         """Say what became of a saved motion file."""
         with self.lock:
             self.notes.append(Note(self.time, note))
+        self._log("motion", self.time, text, note)
+
+    def record(self, rollout) -> None:
+        """Write the world to `rollout` from now on, starting with the motion file in effect."""
+        self.rollout, self.rollout_error = rollout, None
+        note = self.file_note()
+        if note:
+            self._log("motion", note.time, self._text or "", note.text)
+
+    def _log(self, what: str, *args) -> None:
+        """Write to the rollout, if there is one. If that fails, as on a full disk, the
+        rollout ends there and the world goes on."""
         if self.rollout:
-            self.rollout.motion(self.time, text, note)
+            try:
+                getattr(self.rollout, what)(*args)
+            except OSError as error:
+                self.rollout, self.rollout_error = None, str(error)
+                print(f"the rollout ended: {error}", flush=True)
 
     def _say(self, words: str) -> None:
         if self.voice:
@@ -260,8 +277,7 @@ class World:
         note = Note(self.time, f'said "{words}"')
         with self.lock:
             self.notes.append(note)
-        if self.rollout:
-            self.rollout.note(note.time, note.text)
+        self._log("note", note.time, note.text)
 
     def _record_moment(self) -> None:
         n = len(self.body.joints)
@@ -275,24 +291,21 @@ class World:
         )
         with self.lock:
             self.moments.append(moment)
-        if self.rollout:
-            self.rollout.moment(moment)
-            if self.objects:
-                self.rollout.objects(moment.time, self.object_poses())
+        self._log("moment", moment)
+        if self.rollout and self.objects:
+            self._log("objects", moment.time, self.object_poses())
 
     def _record_frame(self) -> None:
         zoom = self.outside_zoom
         if zoom != self._frame_zoom:
             self._frame_zoom = zoom
             self.model.cam_fovy[self._outside_id] = outside_fovy(zoom)
-            if self.rollout:
-                self.rollout.note(self.time, f"outside camera zoom {zoom:g}")
+            self._log("note", self.time, f"outside camera zoom {zoom:g}")
         frames = [Frame(self.time, self.render(camera), camera, zoom if camera == OUTSIDE_CAMERA else 1.0) for camera in CAMERAS]
         with self.lock:
             self.frames.extend(frames)
-        if self.rollout:
-            for frame in frames:
-                self.rollout.frame(frame)
+        for frame in frames:
+            self._log("frame", frame)
 
     def render(self, camera: str = CAMERA_NAME) -> bytes:
         """What a camera sees right now, as a JPEG."""

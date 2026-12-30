@@ -11,6 +11,9 @@ agent; the world runs on. New world is the only reset. Ctrl-C quits.
 `--host 0.0.0.0` lets others on the same network open the page. Installed from GitHub,
 it looks for a newer release once the page is open, and the page offers it (update.py).
 
+ROLLOUT on the page keeps the session as a rollout in ~/kstack-rollouts, light: without pictures.
+It is off until pressed, and again in every new world.
+
 In watch mode the console sends the agent what its body feels and sees,
 a glimpse each time its turn ends, until it saves the motion file.
 
@@ -40,6 +43,7 @@ from urllib.parse import urlsplit
 from kstack.__main__ import add_robot_arguments
 from kstack.body import load_body
 from kstack.robots import ROBOTS, pick
+from kstack.rollout import Rollout
 from kstack.scenes import WORLDS, load_scene, scene_file
 from kstack.server import build_server, start_in_background
 from kstack.tools import MOTION_FILE, Jpeg, Refused, Reply, Tools
@@ -79,6 +83,7 @@ def version() -> str | None:
         except (OSError, KeyError, tomllib.TOMLDecodeError):
             return None
 FOLDER = Path.home() / "dev" / "kstack-agents" / "console"  # the agent's folder, emptied for every new world
+ROLLOUTS = Path.home() / "kstack-rollouts"  # outside the agent's folder: it must not read them
 DEFAULT_PORT = 8700
 TICK = 0.001  # seconds the loop sleeps between catching up with the wall clock
 WATCH_TICK = 0.02  # seconds between checks for a glimpse to send an agent that is watching
@@ -129,13 +134,14 @@ class Feed:
         self.clock = lambda: None
         self.status = {"agent": "idle", "queued": 0}
         self.doing: dict | None = None  # what the agent is busy with: what, since when, tokens thought so far
+        self.recording: float | None = None  # since when this world is kept as a rollout
         self.update: dict | None = None  # a newer release to offer: here, latest, and whether it was accepted
 
     def start(self, clock) -> None:
         with self.changed:
             self.events, self.world, self.clock = [], self.world + 1, clock
             self.status = {"agent": "idle", "queued": 0}
-            self.doing = None
+            self.doing = self.recording = None
             self.changed.notify_all()
 
     def do(self, what: str, tokens: int = 0) -> None:
@@ -587,6 +593,9 @@ class Console:
         start_in_background(build_server(self.current, watch=True), HOST, self.port)
         wait_for(self.port)
         self.world: World | None = None
+        self.scene = None
+        self.rollout: Rollout | None = None  # the one being written, while ROLLOUT is on
+        self.told = 0  # how many of the feed's events it has
         self.voice = voice()  # the robot's, one for every world
         self.agent: Agent | TurnAgent | None = None
         self.session: str | None = None  # the conversation, kept across agents until a new world
@@ -597,12 +606,13 @@ class Console:
     def new_world(self) -> None:
         """A fresh world and, with the next request, a fresh agent: the only reset."""
         self._end_agent()
+        self._record(False)
         self._forget()
         self.current.tools = None
         self.video.close()
         empty(self.folder)
         robot, hands, form = (self.choice[key] for key in ("robot", "hands", "body"))
-        scene = load_scene(scene_file(self.choice["world"]))
+        self.scene = scene = load_scene(scene_file(self.choice["world"]))
         start = scene.start(self.choice["start"] or None)
         body = load_body(scene.build, full=form == "full", robot=robot, hands=hands, start=start)
         if self.voice:
@@ -620,6 +630,7 @@ class Console:
             self._obey()
             self.world.keep_up()
             self.video.keep_up(self.world)
+            self._keep_chat()
             if self.agent and not self.agent.alive():
                 self.feed.add({"type": "problem", "text": "The agent stopped: " + self.agent.problem()})
                 self._end_agent()
@@ -627,10 +638,56 @@ class Console:
 
     def close(self) -> None:
         self._end_agent()
+        self._record(False)
         self._forget()
         if self.voice:
             self.voice.stop()
         self.video.close()
+
+    def _record(self, on: bool) -> None:
+        """Start or end the rollout of this world. Its chat is kept from the beginning, the rest from now."""
+        if on == bool(self.rollout):
+            return
+        if on:
+            try:
+                self.rollout, self.told = Rollout(ROLLOUTS, self.scene, self.world.body, light=True), 0
+            except OSError as error:
+                self.feed.add({"type": "problem", "text": f"The rollout could not start: {error}"})
+                return
+            self.world.record(self.rollout)
+            self.feed.recording = self.world.time
+            return
+        self._keep_chat()
+        if self.rollout:  # it may just have failed
+            rollout, self.rollout, self.world.rollout = self.rollout, None, None
+            self._end_rollout(rollout)
+
+    def _keep_chat(self) -> None:
+        """Pass what is new in the chat to the rollout, and end it if it can no longer be written."""
+        if not self.rollout:
+            return
+        failed, new = self.world.rollout_error, self.feed.events[self.told :]
+        try:
+            if new and not failed:
+                self.rollout.chat(new)
+                self.told += len(new)
+        except OSError as error:
+            failed = str(error)
+        if failed:
+            rollout, self.rollout, self.world.rollout = self.rollout, None, None
+            self._end_rollout(rollout, failed)
+
+    def _end_rollout(self, rollout: Rollout, failed: str | None = None) -> None:
+        self.feed.recording = None
+        try:
+            rollout.close()
+        except OSError as error:
+            failed = failed or str(error)
+        if failed:
+            self.feed.add({"type": "problem", "text": f"The rollout ended early: {failed}. What it has is in {rollout.dir}"})
+        else:
+            self.feed.add({"type": "saved", "text": str(rollout.dir)})
+            print(f"rollout saved  {rollout.dir}", flush=True)
 
     def _obey(self) -> None:
         while True:
@@ -655,6 +712,8 @@ class Console:
                 print(f"request at {self.world.time:.1f} s ({kind.model}, {kind.effort}): {prompt!r}", flush=True)
             elif command == "stop" and self.agent:
                 self.agent.interrupt()
+            elif command == "record":
+                self._record(args[0])
             elif command == "zoom":
                 self.video.zoom(args[0])
             elif command == "view":
@@ -762,6 +821,11 @@ def handler(console: Console, about: dict):
                 console.commands.put(("prompt", prompt, agent_for(model, effort)))
             elif path == "/stop":
                 console.commands.put(("stop",))
+            elif path == "/record":
+                on = self._asked().get("on")
+                if type(on) is not bool:
+                    return self._send(400, "text/plain", b"on is true or false")
+                console.commands.put(("record", on))
             elif path == "/zoom":
                 by = self._asked().get("by")
                 if by not in (1, -1):
@@ -845,7 +909,7 @@ def handler(console: Console, about: dict):
                             out.append({"type": "world", **about})
                         out += feed.events[seen:]
                         seen = len(feed.events)
-                        out.append({"type": "clock", "t": feed.clock(), **feed.status, "doing": feed.doing, "update": feed.update if here else None})
+                        out.append({"type": "clock", "t": feed.clock(), **feed.status, "doing": feed.doing, "recording": feed.recording, "update": feed.update if here else None})
                     self.wfile.write("".join(f"data: {json.dumps(event)}\n\n" for event in out).encode())
                     self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
