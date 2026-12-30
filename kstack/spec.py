@@ -73,23 +73,39 @@ def _what_turns_the_head(body: Body) -> str:
     return f"the neck ({', then '.join(neck)}) or the body" if neck else "the waist or the body (you have no neck)"
 
 
+def _facing(turn: np.ndarray) -> str:
+    """How the pelvis frame stands in the world at the start, from its rotation matrix there."""
+    if np.allclose(turn, np.eye(3), atol=1e-4):
+        return "with the same axes as the world"
+    heading = np.degrees(np.arctan2(turn[1, 0], turn[0, 0]))
+    return (
+        f"turned {heading:.4g} degrees about the world's z: its x axis, your forward, points along world "
+        f"{_round(turn[:, 0])}, and its y axis, your left, along world {_round(turn[:, 1])}"
+    )
+
+
 def body_spec(body: Body) -> str:
     model = body.model
     pelvis = body.pelvis
     root = model.body(pelvis)
+    turn = np.zeros(9)
+    mujoco.mju_quat2Mat(turn, root.quat)
+    turn = turn.reshape(3, 3)  # from the pelvis's axes to the world's, at the start
+    straight = np.allclose(turn, np.eye(3), atol=1e-4)
+    axes = "x forward, y left, z up" if straight else "z up"  # turned, its x and y are not yours
     if body.full:
         form = [
             f"{body.robot.label} humanoid, whole body: {_parts(body)}, {len(body.joints)} joints.",
             "Nothing holds it up. It stands on its own feet on the floor (z = 0) and it can fall over.",
-            "World frame: x forward, y left, z up, in metres. Gravity is 9.81 m/s^2 along -z.",
-            f"At the start the {pelvis} frame is at world {_round(root.pos)} with the same axes as the world. From then on it moves freely.",
+            f"World frame: {axes}, in metres. Gravity is 9.81 m/s^2 along -z.",
+            f"At the start the {pelvis} frame is at world {_round(root.pos)} {_facing(turn)}. From then on it moves freely.",
         ]
     else:
         form = [
             f"{body.robot.label} humanoid, upper body: {_parts(body)}, {len(body.joints)} joints.",
             "The pelvis is fixed in space and the legs do not move.",
-            "World frame: x forward, y left, z up, in metres. Gravity is 9.81 m/s^2 along -z.",
-            f"The {pelvis} frame sits at world {_round(root.pos)} with the same axes as the world.",
+            f"World frame: {axes}, in metres. Gravity is 9.81 m/s^2 along -z.",
+            f"The {pelvis} frame sits at world {_round(root.pos)} {_facing(turn)}.",
         ]
     lines = [
         "BODY",
@@ -180,7 +196,7 @@ def body_spec(body: Body) -> str:
             entry["split_x_in_link_frame"] = round(patch.split[1], 3)
         lines.append(json.dumps(entry))
 
-    position, target = outside_view(body.height)
+    position, target = (turn @ point for point in outside_view(body.height))
     lines += [
         "",
         "CAMERAS",
