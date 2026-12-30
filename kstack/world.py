@@ -43,6 +43,7 @@ FRAME_PERIOD = 0.25  # seconds between frames from each camera
 KEEP_SECONDS = 60  # how much stays in memory: enough to cover the longest turn between two glimpses
 MAX_CATCH_UP_SECONDS = 0.1  # if the sim falls further behind the wall clock, it lets go
 JPEG_QUALITY = 75
+REFUSED = "motion file refused, the previous plan keeps playing"
 
 
 @dataclass(frozen=True)
@@ -122,7 +123,7 @@ class World:
         self._speech: list[tuple[float, str]] = []  # words still to say, from the file in effect, in time order
         self._stamp = None  # (mtime, size) of the motion file at the last check
         self._settled = True
-        self._text = ""  # the last file text that was checked
+        self._text: str | None = ""  # the last file text that was checked; None if it could not be read
         self._wall_origin: float | None = None  # wall-clock time at sim time 0
         self._record_moment()
         self._record_frame()
@@ -212,9 +213,13 @@ class World:
             return
         self._settled = True
         try:
-            text = self.motion_file.read_text()
+            text = self.motion_file.read_text("utf-8")
         except FileNotFoundError:
             text = ""
+        except (OSError, UnicodeDecodeError) as error:
+            self._text = None  # whatever is saved next is taken, the same as before included
+            self._note_file("", f"{REFUSED}: it cannot be read as UTF-8 text ({error})")
+            return
         if text == self._text:
             return
         self._text = text
@@ -226,7 +231,7 @@ class World:
             rows = motion.parse(text, self._channel_names, now, self._starts)
             paths = motion.plan(rows, self.body.channels, now, self.commanded)
         except motion.MotionError as error:
-            note = f"motion file refused, the previous plan keeps playing: {error}"
+            note = f"{REFUSED}: {error}"
         else:
             self._paths = paths
             self._speech = [(row.time, row.speech) for row in rows if row.speech and row.time > now]
@@ -240,10 +245,14 @@ class World:
                 + (f"@ is {' and '.join(filled)}, " if filled else "")
                 + (f"rows up to {ahead[-1]:g} s" if ahead else "no rows ahead: holding the current targets")
             )
+        self._note_file(text, note)
+
+    def _note_file(self, text: str, note: str) -> None:
+        """Say what became of a saved motion file."""
         with self.lock:
-            self.notes.append(Note(now, note))
+            self.notes.append(Note(self.time, note))
         if self.rollout:
-            self.rollout.motion(now, text, note)
+            self.rollout.motion(self.time, text, note)
 
     def _say(self, words: str) -> None:
         if self.voice:

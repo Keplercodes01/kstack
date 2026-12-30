@@ -163,6 +163,18 @@ class MotionFile(WorldTest):
         self.assertIn("outside its limits", refused)
         self.assertAlmostEqual(self.real("right_elbow"), 40, delta=3)
 
+    def test_a_file_that_is_not_text_is_refused_and_the_world_goes_on(self):
+        text = "@ 2.0 right_elbow 40\n"
+        self.save(text)
+        self.world.advance(1.0)
+        self.file.write_bytes(b"@ 2.0 right_elbow 0  # 0\xb0\n")  # a degree sign in Latin-1
+        self.world.advance(0.3)
+        self.assertTrue(self.notes()[-1].startswith("motion file refused, the previous plan keeps playing: it cannot be read"))
+        self.save(text)  # the same as before the bad one: it is in effect, and says so
+        self.world.advance(1.2)
+        self.assertIn("in effect", self.notes()[-1])
+        self.assertAlmostEqual(self.real("right_elbow"), 40, delta=3)
+
     def test_a_target_past_the_limit_stops_at_the_limit(self):
         upper = next(j.upper for j in self.world.body.joints if j.name == "right_elbow")
         self.save("@ 1.0 right_elbow 400\n")
