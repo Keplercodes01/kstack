@@ -2,6 +2,8 @@
 
 Run with: .venv/bin/python -m unittest discover tests"""
 
+import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -34,6 +36,25 @@ class Worlds(unittest.TestCase):
         self.assertEqual(plain.start(), (0.0, 0.0, 0.0))
         with self.assertRaisesRegex(ValueError, "it has middle, kitchen"):
             room.start("moon")
+
+    def test_the_body_is_told_which_way_it_faces_at_every_start(self):
+        room = load_scene(scene_file("primary"))
+        for name in room.starts:
+            for full in (False, True):
+                body = load_body(room.build, full=full, start=room.start(name))
+                data = mujoco.MjData(body.model)
+                mujoco.mj_forward(body.model, data)
+                pelvis = body.model.body(body.pelvis).id
+                turn, text = data.xmat[pelvis].reshape(3, 3), body_spec(body)
+                if room.start(name)[2] == 0:
+                    self.assertIn("with the same axes as the world", text)
+                else:
+                    said = re.search(r"your forward, points along world (\[.*?\]), and its y axis, your left, along world (\[.*?\])", text)
+                    np.testing.assert_allclose([json.loads(said[1]), json.loads(said[2])], turn.T[:2], atol=1e-3)
+                    self.assertNotIn("x forward", text)
+                camera = json.loads(next(line for line in text.splitlines() if "pos_from_pelvis_world_axes" in line))
+                real = data.cam_xpos[body.model.camera("outside").id] - data.xpos[pelvis]
+                np.testing.assert_allclose(camera["pos_from_pelvis_world_axes"], real, atol=1e-3)
 
     def test_a_scene_may_have_a_motor_which_is_not_one_of_the_robots(self):
         with tempfile.TemporaryDirectory() as folder:

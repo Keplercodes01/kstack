@@ -1,8 +1,10 @@
 """Run with: .venv/bin/python -m unittest discover tests"""
 
+import gzip
 import json
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import numpy as np
@@ -163,6 +165,18 @@ class MotionFile(WorldTest):
         self.assertIn("outside its limits", refused)
         self.assertAlmostEqual(self.real("right_elbow"), 40, delta=3)
 
+    def test_a_file_that_is_not_text_is_refused_and_the_world_goes_on(self):
+        text = "@ 2.0 right_elbow 40\n"
+        self.save(text)
+        self.world.advance(1.0)
+        self.file.write_bytes(b"@ 2.0 right_elbow 0  # 0\xb0\n")  # a degree sign in Latin-1
+        self.world.advance(0.3)
+        self.assertTrue(self.notes()[-1].startswith("motion file refused, the previous plan keeps playing: it cannot be read"))
+        self.save(text)  # the same as before the bad one: it is in effect, and says so
+        self.world.advance(1.2)
+        self.assertIn("in effect", self.notes()[-1])
+        self.assertAlmostEqual(self.real("right_elbow"), 40, delta=3)
+
     def test_a_target_past_the_limit_stops_at_the_limit(self):
         upper = next(j.upper for j in self.world.body.joints if j.name == "right_elbow")
         self.save("@ 1.0 right_elbow 400\n")
@@ -205,6 +219,29 @@ class Rollouts(WorldTest):
         self.assertIn("### 1.7 s: motion file refused", log)
         meta = json.loads((folder / "meta.json").read_text())
         self.assertEqual((meta["scene"], meta["body"], meta["joints"]), ("empty", "upper", 63))
+
+    def test_a_light_one_can_start_late_and_has_no_pictures(self):
+        self.save("@ 3.0 right_elbow 30\n")
+        self.world.advance(1.0)
+        light = Rollout(self.rollout.dir.parent, self.scene, self.body, light=True)
+        self.world.record(light)
+        self.world.advance(1.0)
+        light.chat([{"type": "prompt", "t": 0.5, "text": "hi", "model": "Opus", "effort": "low"}, {"type": "result", "t": 1.0, "images": ["abc"]}])
+        light.close()
+        self.assertFalse((light.dir / "frames").exists())
+        state = gzip.open(light.dir / "state.log.gz", "rt").read()
+        self.assertTrue(state.startswith("@ 1.1 plan waist_yaw "), state[:40])
+        self.assertIn("right_index_PIP", state.splitlines()[0])  # every joint, though it starts late
+        self.assertIn("### 0.2 s: motion file in effect, rows up to 3 s\n@ 3.0 right_elbow 30\n", gzip.open(light.dir / "motion.log.gz", "rt").read())
+        self.assertNotIn("abc", (light.dir / "chat.jsonl").read_text())
+        asked = json.loads((light.dir / "meta.json").read_text())["commands"]
+        self.assertEqual(asked, [{"sim_time": 0.5, "command": "hi", "model": "Opus", "effort": "low"}])
+
+    def test_the_world_goes_on_when_it_cannot_be_written(self):
+        with mock.patch.object(self.rollout, "moment", side_effect=OSError("disk full")), mock.patch("builtins.print"):
+            self.world.advance(1.0)
+        self.assertAlmostEqual(self.world.time, 1.0)
+        self.assertEqual((self.world.rollout, self.world.rollout_error), (None, "disk full"))
 
 
 class Speech(WorldTest):

@@ -88,6 +88,10 @@ class Instructions(ToolsTest):
             self.assertIn(f'"joint": "{name}"', text)
         self.assertTrue(text.startswith("BODY"))
 
+    def test_the_guide_says_what_deleting_a_passed_row_does(self):
+        self.assertIn("deleting a passed row moves every + row after it", self.tools.instructions())
+        self.assertIn("Deleting one that is over does not disturb the others.", self.tools.instructions())
+
 
 class Clock(ToolsTest):
     def test_the_clock_tells_the_time_and_nothing_else(self):

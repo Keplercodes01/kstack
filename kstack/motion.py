@@ -20,7 +20,8 @@ those have passed, the moment the save lands. The world fills in that time.
     +0.5 right_elbow 45
 
 Once begun, a bare '@' keeps its time through later saves, for as long as the
-row after it stays the same. Past `parse`, every row has an absolute time.
+row after it stays the same. The same motion may be there more than once: when a copy
+that is over is deleted, the one playing goes on. Past `parse`, every row has an absolute time.
 
 Rows at or before the current time are ignored: they have passed. The world
 does not wait for the agent, so a row can pass while it is still being written.
@@ -70,6 +71,28 @@ def starts(rows: list[Row]) -> Starts:
     return [(row.opening, row.time) for row in rows if row.opening is not None]
 
 
+def _kept(openings: list[str], before: Starts, now: float) -> list[float | None]:
+    """For each bare '@' of a new file, by its opening, the time it had in the file `before`,
+    or None if it is new. The same motion may be there more than once, so what is left of the
+    old file is found as a whole: motions that are over were deleted, one after the
+    other and as few as fit, and perhaps those still to come. Failing that, each goes on from the
+    next one like it."""
+    begun = [start for start in before if start[1] <= now]
+    for old in (list(before), begun):
+        for first in range(len(begun)):  # from the top of the file, or failing that from further down
+            for gone in range(len(begun) - first):  # never the one playing, the last begun
+                left = old[:first] + old[first + gone :]
+                if openings[: len(left)] == [opening for opening, _ in left]:
+                    return [time for _, time in left] + [None] * (len(openings) - len(left))
+    kept, left = [], list(before)
+    for opening in openings:
+        same = next((j for j, (known_by, _) in enumerate(left) if known_by == opening), None)
+        kept.append(None if same is None else left[same][1])
+        if same is not None:
+            del left[: same + 1]
+    return kept
+
+
 def parse(text: str, channel_names: list[str], now: float = 0.0, before: Starts = ()) -> list[Row]:
     """The file's rows, each with its absolute time. `now` is when the save landed and
     `before` the `starts` of the file it replaces: what a bare '@' is filled in from."""
@@ -81,20 +104,19 @@ def parse(text: str, channel_names: list[str], now: float = 0.0, before: Starts 
             raise MotionError(f"line {number}: a double quote is not closed")
         if content.strip():
             lines.append((number, content.strip()))
-    before = list(before)
+    openings = {
+        i: " ".join(lines[i + 1][1].split()) if i + 1 < len(lines) else "" for i, (_, content) in enumerate(lines) if content == "@"
+    }
+    kept = dict(zip(openings, _kept(list(openings.values()), before, now)))
     rows: list[Row] = []
     for i, (number, content) in enumerate(lines):
         where = f"line {number}"
         if content == "@":
-            opening = " ".join(lines[i + 1][1].split()) if i + 1 < len(lines) else ""
-            time = now
-            same = next((j for j, (known_by, _) in enumerate(before) if known_by == opening), None)
-            if same is not None:  # one that has begun keeps its time; one still waiting is worked out again
-                time = min(now, before[same][1])
-                del before[: same + 1]
+            # one that has begun keeps its time; one still waiting is worked out again
+            time = now if kept[i] is None else min(now, kept[i])
             if rows:
                 time = max(time, rows[-1].time)
-            rows.append(Row(line=number, time=time, targets=(), opening=opening))
+            rows.append(Row(line=number, time=time, targets=(), opening=openings[i]))
             continue
         said = SAY.findall(content)
         if len(said) > 1:

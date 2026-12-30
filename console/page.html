@@ -172,6 +172,13 @@ optgroup, option { background: #061220; color: var(--ink); }
 #lens button { width: 32px; height: 30px; color: var(--neon); font-size: 18px; line-height: 1; }
 #lens button + button { border-left: 1px solid var(--line2); }
 .orbit { top: 50%; width: 36px; height: 56px; margin-top: -28px; padding: 0; color: var(--neon); font-size: 24px; line-height: 1; opacity: 0.7; }
+.comms-bar { display: flex; align-items: center; gap: 12px; }
+.comms-bar .bar-title { flex: 1; }
+#rec { margin: -6px 0 2px; padding: 5px 10px; color: var(--neon); background: rgb(41 224 255 / 0.08); border: 1px solid var(--neon2); font-size: 12px; letter-spacing: 0.06em; line-height: 1; white-space: nowrap; display: flex; align-items: center; gap: 7px; cursor: pointer; }
+#rec::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 1px solid currentColor; box-sizing: border-box; }
+#rec:hover { background: rgb(41 224 255 / 0.2); }
+#rec.on { color: var(--red); border-color: var(--red); background: rgb(255 59 59 / 0.12); }
+#rec.on::before { background: var(--red); }
 #turnLeft { left: 16px; } #turnRight { right: 16px; }
 .orbit:hover { opacity: 1; background: rgb(41 224 255 / 0.18); }
 #lens button:hover { background: rgb(41 224 255 / 0.18); }
@@ -232,7 +239,7 @@ optgroup, option { background: #061220; color: var(--ink); }
 </header>
 <main>
   <section class="pane" id="chat">
-    <div class="bar-title">[ COMMS ]</div>
+    <div class="comms-bar"><div class="bar-title">[ COMMS ]</div><button id="rec" aria-pressed="false" title="Save this session as data, not video: the chat, the motion files and every joint and object. It goes in kstack-rollouts in your home folder">ROLLOUT</button></div>
     <div id="log" class="frame"><div class="col" id="col"></div></div>
     <div id="dock">
       <div class="col">
@@ -484,6 +491,7 @@ function show(e) {
     case "clock":
       if (e.t != null) $("clock").textContent = "T+ " + stamp(e.t);
       status(e.agent, e.queued, e.doing, e.t);
+      recording(e.recording, e.t);
       offer(e.update);
       break;
     case "prompt": {
@@ -512,9 +520,17 @@ function show(e) {
       break;
     }
     case "stopped": inTurn(el("div", "note", "└─ ABORTED")); break;
+    case "saved": col.append(el("div", "note", `└─ ROLLOUT SAVED · ${e.text}`)); break;
     case "problem": inTurn(el("div", "problem", "⚠ " + e.text)); break;
   }
   if (["tool", "prompt"].includes(e.type)) tally();
+}
+
+function recording(since, now) {  // the ROLLOUT switch: off, or for how long it has been on
+  const rec = $("rec"), on = since != null, s = Math.max(0, Math.floor(now - since));
+  rec.classList.toggle("on", on);
+  rec.setAttribute("aria-pressed", on);
+  rec.textContent = on ? `ROLLOUT ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "ROLLOUT";
 }
 
 function showChoice() {  // the dropdowns as the world is; the hands are the robot's own
@@ -653,6 +669,7 @@ effortBar.onkeydown = (e) => {
 };
 send.onclick = submit;
 $("stop").onclick = () => fetch("/stop", { method: "POST" });
+$("rec").onclick = () => fetch("/record", { method: "POST", body: JSON.stringify({ on: !$("rec").classList.contains("on") }) });
 for (const [id, by] of [["closer", 1], ["farther", -1]]) $(id).onclick = () => fetch("/zoom", { method: "POST", body: JSON.stringify({ by }) });
 /* each arrow moves the camera that way round the robot, to the next of its eight sides */
 for (const [id, by] of [["turnRight", 1], ["turnLeft", 7]]) $(id).onclick = () => {

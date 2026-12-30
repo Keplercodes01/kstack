@@ -182,11 +182,14 @@ class ClaudeCode:
         return None
 
     def forget(self, session: str | None, folder: Path) -> None:
-        """Delete a conversation's transcript, which Claude Code keeps so it can resume."""
+        """Delete a conversation's transcript, which Claude Code keeps so it can resume, and the
+        folder of the same name beside it, where it keeps every picture the agent saw."""
         if session:
             config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
             for path in (config / "projects").glob(f"*/{session}.jsonl"):
                 path.unlink(missing_ok=True)
+            for path in (config / "projects").glob(f"*/{session}"):
+                shutil.rmtree(path, ignore_errors=True)
 
 
 # Codex features the agent goes without: the shell above all, and anything reaching

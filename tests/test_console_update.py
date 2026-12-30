@@ -10,6 +10,9 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
+from kstack.body import load_body
+from kstack.scenes import load_scene
+from kstack.world import World
 from console import __main__ as main
 from console import update
 
@@ -182,6 +185,55 @@ class OfferTest(unittest.TestCase):
         self.post("/later")
         self.assertIsNone(self.console.feed.update)
         self.assertIsNone(self.console.updating)
+
+
+class RecordTest(unittest.TestCase):
+    """ROLLOUT: the session as a rollout, from the page's switch to the folder."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name) / "rollouts"
+        scene = load_scene(None)
+        body = load_body(scene.build, start=scene.start(None))
+        for patcher in (mock.patch.object(main, "build_server"), mock.patch.object(main, "start_in_background"), mock.patch.object(main, "wait_for"), mock.patch("builtins.print"), mock.patch.object(main, "ROLLOUTS", self.root)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.console = main.Console({}, Path("unused"))
+        self.console.scene, self.console.world = scene, World(body, Path(folder.name) / "motion.traj")
+        self.console.feed.start(lambda: self.console.world.time)
+
+    def switch(self, on: bool) -> None:
+        self.console.commands.put(("record", on))
+        self.console._obey()
+
+    def test_on_then_off_leaves_one_folder_with_the_whole_chat(self):
+        feed = self.console.feed
+        feed.add({"type": "prompt", "text": "before", "model": "Opus", "effort": "low"})
+        self.assertFalse(self.root.exists())  # off until switched on
+        self.switch(True)
+        self.switch(True)
+        self.assertIsNotNone(feed.recording)
+        self.console.world.advance(0.5)
+        feed.add({"type": "text", "text": "after"})
+        self.switch(False)
+        self.assertIsNone(feed.recording)
+        (folder,) = self.root.iterdir()
+        self.assertEqual(feed.events[-1], {"type": "saved", "text": str(folder), "t": self.console.world.time})
+        chat = (folder / "chat.jsonl").read_text()
+        self.assertIn("before", chat)
+        self.assertIn("after", chat)
+        self.assertIsNone(self.console.world.rollout)
+
+    def test_a_full_disk_ends_it_and_the_page_says_so(self):
+        self.switch(True)
+        self.console.world.rollout_error = "disk full"
+        self.console._keep_chat()
+        self.assertIsNone(self.console.feed.recording)
+        self.assertIn("disk full", self.console.feed.events[-1]["text"])
+        self.switch(True)  # and it can be tried again
+        self.assertIsNotNone(self.console.feed.recording)
+        self.switch(False)
 
 
 if __name__ == "__main__":

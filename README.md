@@ -157,7 +157,7 @@ In the viewer, double-click an object to select it, then hold Ctrl and drag with
 
 `--scene` also takes any plain MuJoCo XML file in world coordinates. Every free body in it becomes a tracked object, never shown to the agent. Without a scene, `serve` and `play` give an empty floor.
 
-**Rollouts** are off unless you pass `--rollouts DIR`. Then each run is recorded as it happens: commands, every plan and real reading, every saved version of the motion file, the camera frames, and the true object poses. That is about 11 MB per 100 s, mostly frames.
+**Rollouts** are off unless you pass `--rollouts DIR`. Then each run is recorded as it happens: commands, every plan and real reading, every saved version of the motion file, the camera frames, and the true object poses. That is about 11 MB per 100 s, mostly frames. In the console, press ROLLOUT above the chat instead: from then on the session is saved in `~/kstack-rollouts`, without pictures and zipped, with the whole chat.
 
 ## Code
 

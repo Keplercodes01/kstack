@@ -97,6 +97,29 @@ class Start(unittest.TestCase):
         before = motion.starts(motion.parse("@ 12 right_elbow 5\n" + self.BLOCK, NAMES, 11.0))
         self.assertEqual(self.times(self.BLOCK, 11.5, before), [11.5, 12.3, 12.8])
 
+    def test_a_repeated_motion_plays_on_when_an_old_copy_is_deleted(self):
+        wave, nod, new = self.BLOCK, "@\n+1 head_pitch 9\n", "@\n+1 left_elbow 9\n"
+        opening = {wave: "+0.8 right_elbow 40", nod: "+1 head_pitch 9", new: "+1 left_elbow 9"}
+
+        def began(blocks, now, *before):
+            rows = motion.parse("".join(blocks), NAMES, now, [(opening[block], time) for block, time in before])
+            return [row.time for row in rows if row.opening is not None]
+
+        # the first is over, the second plays: the one left is the second
+        self.assertEqual(began([wave], 20.5, (wave, 10), (wave, 20)), [20])
+        self.assertEqual(began([wave, new], 20.5, (wave, 10), (wave, 20)), [20, 21.3])
+        self.assertEqual(began([wave, wave], 20.5, (wave, 10), (wave, 20), (wave, 21.3)), [20, 21.3])
+        # tidied and gone on with in one save
+        self.assertEqual(began([wave, nod], 30.5, (wave, 10), (nod, 20), (wave, 30)), [30, 31.3])
+        self.assertEqual(began([nod, wave, wave], 30.5, (nod, 5), (wave, 10), (nod, 20), (wave, 30)), [20, 30, 31.3])
+        # one that is over is deleted from the middle: another motion is still above it
+        five = [(wave, 165.4), (wave, 168.3), (wave, 171.2), (wave, 174.1), (wave, 177.0)]
+        self.assertEqual(began([nod] + [wave] * 4, 173.0, (nod, 163.6), *five)[2:4], [171.2, 173])
+        self.assertEqual(len(began([nod] + [wave] * 4, 173.0, (nod, 163.6), *five)), 5)
+        # a copy still to come is deleted: the one playing plays on
+        self.assertEqual(began([wave], 10.5, (wave, 10), (wave, 11.3)), [10])
+        self.assertEqual(began([wave, nod], 20.5, (wave, 10), (nod, 20), (wave, 21)), [10, 20])
+
     def test_joints_hold_until_a_start_still_to_come(self):
         paths = plan("@ 2 left_elbow 10\n@\n+1 right_elbow 40\n+1 left_elbow 0")
         for time, expected in [(1.0, 0), (2.0, 0), (2.5, 20), (3.0, 40)]:
