@@ -2,9 +2,11 @@
 are copied from what the CLIs print (Codex 0.177, Antigravity 1.5.30); no model is needed."""
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from console.agents import Antigravity, ClaudeCode, Codex, Report, agent_for
 
@@ -18,6 +20,20 @@ class Choosing(unittest.TestCase):
         self.assertIsInstance(agent_for("gemini-4-hydrogen"), Antigravity)
         with self.assertRaises(ValueError):
             agent_for("llama-9")
+
+
+class ClaudeCodeAgent(unittest.TestCase):
+    def test_a_forgotten_conversation_leaves_nothing_behind(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": home}):
+            project = Path(home) / "projects" / "-console"
+            for session in ("s-1", "s-2"):
+                (project / session / "tool-results").mkdir(parents=True)
+                (project / session / "tool-results" / "view.jpg").write_bytes(b"picture")
+                (project / f"{session}.jsonl").write_text("{}")
+            ClaudeCode("claude-opus-5-6").forget(None, Path(home))
+            self.assertEqual(len(list(project.iterdir())), 4)
+            ClaudeCode("claude-opus-5-6").forget("s-1", Path(home))
+            self.assertEqual({path.name for path in project.iterdir()}, {"s-2", "s-2.jsonl"})  # the other one stays
 
 
 class CodexAgent(unittest.TestCase):
